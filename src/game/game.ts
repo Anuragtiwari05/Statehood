@@ -2,6 +2,7 @@ import { CITY, LAND, LEVELS, MONEY, PLACING, TIME } from './balance'
 import { buildCost, BUILDS, effects, isBridge, isKind, whyNot } from './builds'
 import { COUNTRIES, insideRegion, regionAt, STATES } from './countries'
 import { coastDistance, landHeight, riverDistance } from './land'
+import { railwayMoney, type Railway } from './railway'
 
 export const SAVE_VERSION = 1
 
@@ -42,10 +43,11 @@ export interface Game {
   day: number
   money: number
   cities: City[]
+  railways: Railway[]
   nextId: number
 }
 
-export const newGame = (): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], nextId: 1 })
+export const newGame = (): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1 })
 
 // Cities
 
@@ -69,7 +71,7 @@ export function cityIncome(city: Earning) {
 export const cityLevel = (population: number) => LEVELS.findLastIndex((l) => population >= l.from)
 
 export const totalPopulation = (game: Game) => game.cities.reduce((sum, c) => sum + c.population, 0)
-export const totalIncome = (game: Game) => game.cities.reduce((sum, c) => sum + cityIncome(c), 0)
+export const totalIncome = (game: Game) => game.cities.reduce((sum, c) => sum + cityIncome(c), 0) + game.railways.reduce((sum, r) => sum + railwayMoney(game, r).profit, 0)
 
 // Choosing a site
 
@@ -202,7 +204,8 @@ export function gain(city: City, kind: string) {
 export const refund = (placed: Placed) => Math.round((placed.paid ?? 0) * PLACING.refund)
 
 /** Why something must stay, or an empty text. */
-export function whyKeep(city: City, placed: Placed) {
+export function whyKeep(city: City, placed: Placed, railways: Railway[] = []) {
+  if (placed.kind === 'station' && railways.some((r) => r.a === city.id || r.b === city.id)) return 'A railway to another city uses this station.'
   if (placed.kind === 'rail' && city.placed.some((p) => p.kind === 'station')) return 'The station needs this line.'
   if (isBridge(placed.kind)) return 'People live on both sides now, so the bridge stays.'
   return ''
@@ -211,7 +214,7 @@ export function whyKeep(city: City, placed: Placed) {
 /** Take something away and get part of the money back. */
 export function removeBuilding(game: Game, id: number, placed: Placed): Game | null {
   const city = game.cities.find((c) => c.id === id)
-  if (!city || !city.placed.includes(placed) || whyKeep(city, placed)) return null
+  if (!city || !city.placed.includes(placed) || whyKeep(city, placed, game.railways)) return null
   return { ...game, money: game.money + refund(placed), cities: game.cities.map((c) => (c.id === id ? { ...c, placed: c.placed.filter((p) => p !== placed) } : c)) }
 }
 
@@ -239,6 +242,7 @@ export function advance(game: Game, days: number): Game {
     const step = Math.min(1, left)
     left -= step
     for (const c of cities) money += cityIncome(c) * step
+    for (const r of game.railways) money += railwayMoney({ cities }, r).profit * step
     cities = cities.map((c) => ({ ...c, population: growPopulation(c.population, c.radius, step, effects(c.placed).growth) }))
   }
   return { ...game, day: game.day + days, money, cities }
@@ -266,6 +270,11 @@ export function passTimeAway(game: Game, seconds: number): { game: Game; report:
       const day = cityMoney(c)
       earned += day.earned * step
       spent += day.spent * step
+    }
+    for (const r of now.railways) {
+      const day = railwayMoney(now, r)
+      earned += (day.tickets + day.freight) * step
+      spent += day.upkeep * step
     }
     now = advance(now, step)
   }

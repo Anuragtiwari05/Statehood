@@ -28,6 +28,7 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `bridge_susp` | [Golden Gate Bridge](https://sketchfab.com/3d-models/a0ee5a9c285849c0819af5f366be3835) | JuanG3D |
 | `bridge_truss` | [Railway Bridge 76m](https://sketchfab.com/3d-models/cace9b79f46f4e99bc76c0d6bbc1e8fc) | Szakal |
 | `cars` | [Generic passenger car pack](https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5) | Comrade1280 |
+| `coach` | [Indian Express Train | Passenger Compartment](https://sketchfab.com/3d-models/1e5e4bd92b3b4da092af1ee3c802d3d8) | Prabhu Ram |
 | `containers` | [Containers](https://sketchfab.com/3d-models/2776226132ff4fda9921e7b99229e50a) | zapley |
 | `crane_portal` | [simple Industry Crane 1](https://sketchfab.com/3d-models/5d20917b925d4d0dae63e56058af1d11) | ribot02 |
 | `crane_sts` | [Crane Harbour](https://sketchfab.com/3d-models/ae2b1da54f6a4e28ba5f7daa1c6dc5b8) | jhervianto |
@@ -46,6 +47,7 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `house_a` | [American style house](https://sketchfab.com/3d-models/fb722ab0446d45a8829d55f436e3c2ba) | Kishikov |
 | `house_b` | [Surburban Starter House](https://sketchfab.com/3d-models/13a17971271d402886c164628afd50c7) | novusod |
 | `house_c` | [California bungalow, exterior](https://sketchfab.com/3d-models/9253163a82664090972e58f2a52425d2) | kelp.strewn |
+| `loco` | [WAP-4 | Indian Electric Engine Locomotive](https://sketchfab.com/3d-models/ed30919c961142c1a77c931dc13ad5bd) | Prabhu Ram |
 | `maple` | [Maple Tree](https://sketchfab.com/3d-models/b5e945e7abcc471da6547c04e314774c) | evolveduk |
 | `oak` | [Oak tree](https://sketchfab.com/3d-models/6468dd4d3eb240ef902b9057d9913606) | evolveduk |
 | `office_a` | [Low rise wall to wall office building](https://sketchfab.com/3d-models/1f341f8261af4fb6a0dc910c2aae37a6) | aitortilla01 |

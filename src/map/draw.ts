@@ -1,6 +1,7 @@
 import { cityLevel, type City } from '../game/game'
 import { COUNTRIES } from '../game/countries'
 import { NEIGHBOUR_TOWNS } from '../game/land'
+import { groundAt, railwayRoute, type Railway } from '../game/railway'
 import { MAP_HALF, type Atlas } from './atlas'
 import { drawCity, drawFlag, iconSize, stamp } from './glyphs'
 import { EDGE, INK } from './ink'
@@ -79,8 +80,74 @@ function useMapSpace(g: Ctx, v: View, s: Screen) {
   g.setTransform(k, 0, 0, k, (s.width / 2 - v.x * v.scale) * s.ratio, (s.height / 2 - v.z * v.scale) * s.ratio)
 }
 
+export type Line = [number, number][]
+
+function trace(g: Ctx, v: View, s: Screen, points: Line) {
+  g.beginPath()
+  for (const p of points) g.lineTo(...(toScreen(v, s, p[0], p[1]) as [number, number]))
+}
+
+/** A railway as atlases print it: a dark line with light pieces in it. */
+function railway(g: Ctx, v: View, s: Screen, r: Railway) {
+  const wide = Math.min(7, Math.max(3.6, v.scale * 0.24))
+  g.lineCap = 'butt'
+  g.lineJoin = 'round'
+  trace(g, v, s, r.points)
+  for (const [color, width] of [['rgba(251,245,230,0.85)', wide + 3], [INK.line, wide]] as const) {
+    g.strokeStyle = color
+    g.lineWidth = width
+    g.stroke()
+  }
+  g.strokeStyle = '#fdf8ea'
+  g.lineWidth = wide - 2.2
+  g.setLineDash([wide * 1.7, wide * 1.7])
+  g.stroke()
+  g.setLineDash([])
+  // Bridges get their two railings.
+  if (!railwayRoute(r).bridges) return
+  g.strokeStyle = INK.line
+  g.lineWidth = 1.5
+  for (const [a, b] of bridgesOf(r)) {
+    const [[x0, y0], [x1, y1]] = [toScreen(v, s, ...a), toScreen(v, s, ...b)]
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1
+    const [nx, ny] = [(-(y1 - y0) / l) * (wide / 2 + 2.6), ((x1 - x0) / l) * (wide / 2 + 2.6)]
+    for (const k of [-1, 1]) {
+      g.beginPath()
+      g.moveTo(x0 + nx * k * 1.7, y0 + ny * k * 1.7)
+      g.lineTo(x0 + nx * k + ((x1 - x0) / l) * 2.5, y0 + ny * k + ((y1 - y0) / l) * 2.5)
+      g.lineTo(x1 + nx * k - ((x1 - x0) / l) * 2.5, y1 + ny * k - ((y1 - y0) / l) * 2.5)
+      g.lineTo(x1 + nx * k * 1.7, y1 + ny * k * 1.7)
+      g.stroke()
+    }
+  }
+}
+
+const spans = new WeakMap<Railway, [[number, number], [number, number]][]>()
+/** Where a railway crosses rivers. */
+function bridgesOf(r: Railway) {
+  let list = spans.get(r)
+  if (list) return list
+  spans.set(r, (list = []))
+  let start: [number, number] | null = null
+  let last = r.points[0]
+  for (let n = 1; n < r.points.length; n++) {
+    const [a, b] = [r.points[n - 1], r.points[n]]
+    for (let k = 1; k <= 4; k++) {
+      const p: [number, number] = [a[0] + ((b[0] - a[0]) * k) / 4, a[1] + ((b[1] - a[1]) * k) / 4]
+      const wet = groundAt(...p) === 'bridge'
+      if (wet) start ??= last
+      else if (start) {
+        list.push([start, p])
+        start = null
+      }
+      last = p
+    }
+  }
+  return list
+}
+
 /** The printed page: everything that only changes when the player moves the map. */
-export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[]) {
+export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[], railways: Railway[]) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.globalAlpha = 1
   g.fillStyle = INK.seaFar
@@ -174,6 +241,7 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
   }
 
   g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
+  for (const r of railways) railway(g, v, s, r)
   const far = 1 - fade(v.scale, 14, 24)
   const caps = (p: number) => `800 ${p}px ${CAPS}`
   const italic = (p: number) => `italic 500 ${p}px ${SERIF}`
@@ -184,6 +252,31 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
   const close = fade(v.scale, 5.8, 6.1)
   word(g, v, s, { text: COUNTRIES[0].name, x: 0, z: 3, size: 4, space: 0.3, bend: 0.2 }, caps, '#94590a', 1 - close, 0.8)
   STATE_NAMES.forEach((n) => word(g, v, s, n, caps, '#7a5a1e', close * 0.72, 0.5, 11))
+}
+
+/** The railway that the player plans or taps. */
+export interface LinePlan {
+  points: Line | null
+  /** Under the finger, before it is made smooth. */
+  trace: Line | null
+  ok: boolean
+  from: number
+  to: number | null
+  /** Cities that can be the other end. */
+  open: number[]
+}
+
+function drawLine(g: Ctx, v: View, s: Screen, points: Line, color: string, dashed = false) {
+  g.lineCap = g.lineJoin = 'round'
+  trace(g, v, s, points)
+  g.strokeStyle = 'rgba(251,245,230,0.9)'
+  g.lineWidth = 9
+  g.stroke()
+  g.strokeStyle = color
+  g.lineWidth = 4.6
+  if (dashed) g.setLineDash([2, 9])
+  g.stroke()
+  g.setLineDash([])
 }
 
 export interface Plan {
@@ -213,7 +306,7 @@ function cityLabel(g: Ctx, x: number, y: number, name: string, count: string, bi
 }
 
 /** Cities, the chosen spot and the circle of a new city. Drawn again whenever the game moves on. */
-export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; born: Map<number, number>; now: number }) {
+export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number }) {
   g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
   g.clearRect(0, 0, s.width, s.height)
   let moving = false
@@ -232,9 +325,32 @@ export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[];
     if (v.scale > 4) cityLabel(g, x + w * 0.58, y + 1, t.name, v.scale > 9 ? people(t.population) : '', false, false)
   }
 
+  if (state.chosen) {
+    trace(g, v, s, state.chosen.points)
+    g.strokeStyle = 'rgba(217,143,31,0.6)'
+    g.lineWidth = 15
+    g.lineCap = g.lineJoin = 'round'
+    g.stroke()
+    railway(g, v, s, state.chosen)
+  }
+  const { line } = state
+  if (line?.trace) drawLine(g, v, s, line.trace, '#c77a10', true)
+  else if (line?.points) drawLine(g, v, s, line.points, line.ok ? INK.good : INK.bad)
+
   for (const c of state.cities) {
     const [x, y] = toScreen(v, s, c.x, c.z)
     const r = c.radius * v.scale
+    // The start, the end, and every city that a line could go to.
+    if (line && (line.from === c.id || line.to === c.id || (line.to === null && line.open.includes(c.id)))) {
+      g.beginPath()
+      g.arc(x, y, Math.max(r, 24) + 6, 0, 7)
+      g.strokeStyle = 'rgba(251,245,230,0.9)'
+      g.lineWidth = 7
+      g.stroke()
+      g.strokeStyle = line.from === c.id || line.to === c.id ? INK.good : '#d98f1f'
+      g.lineWidth = 3.4
+      g.stroke()
+    }
     g.beginPath()
     g.arc(x, y, r, 0, 7)
     g.fillStyle = state.selected === c.id ? 'rgba(255,250,236,0.62)' : 'rgba(255,250,236,0.4)'

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CITY, CITY_VIEW, LEVELS } from '../game/balance'
 import { isBridge, type Kind } from '../game/builds'
 import { checkExpand, cityCapacity, cityIncome, cityLevel, expandCost, type Placed } from '../game/game'
+import { cityPassengers } from '../game/railway'
 import { mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
 import { Coin, Flag, amount, perDay } from '../ui/bits'
@@ -54,7 +55,7 @@ export default function CityView({ id }: { id: number }) {
       const city = useGame.getState().game.cities.find((c) => c.id === id)!
       const wide = el.clientWidth >= el.clientHeight
       const high = above(el.clientHeight, wide ? 40 : 50)
-      w = world.current = new CityWorld(el, canvas, city, quality, kept.current?.look ?? high)
+      w = world.current = new CityWorld(el, canvas, city, quality, kept.current?.look ?? high, cityPassengers(useGame.getState().game, id))
       if (kept.current) w.time = kept.current.time
       w.dayTime = dayTime
       if (import.meta.env.MODE !== 'production') Object.assign(window, { cityWorld: w })

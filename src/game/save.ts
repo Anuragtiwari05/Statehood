@@ -34,5 +34,7 @@ export const deleteSave = () => run('readwrite', (s) => s.delete('main'))
 /** The last save, or null when there is none that this version of the game can read. */
 export async function readSave(): Promise<SaveFile | null> {
   const file = await run<SaveFile | undefined>('readonly', (s) => s.get('main'))
-  return file?.game?.version === SAVE_VERSION ? file : null
+  if (file?.game?.version !== SAVE_VERSION) return null
+  // Saves from before the railways have none.
+  return { ...file, game: { ...file.game, railways: file.game.railways ?? [] } }
 }

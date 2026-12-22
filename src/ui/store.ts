@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { CITY, TIME } from '../game/balance'
 import { advance, expandCity, foundCity, newGame, passTimeAway, placeBuilding, removeBuilding, suggestSite, type AwayReport, type Game, type Placed } from '../game/game'
+import { bestRoute, buildRailway, closeRailway, drawnRoute, whyNoLine } from '../game/railway'
 import { deleteSave, readSave, writeSave } from '../game/save'
 
 export interface Draft {
@@ -8,6 +9,19 @@ export interface Draft {
   z: number
   radius: number
   name: string
+}
+
+/** A railway that is being planned. */
+export interface LineDraft {
+  from: number
+  to: number | null
+  points: [number, number][] | null
+  /** Drawn by the player, not found by the game. */
+  byHand: boolean
+  /** The finger is drawing right now. */
+  trace: [number, number][] | null
+  /** Why the last try did not work. */
+  text: string
 }
 
 interface State {
@@ -19,6 +33,10 @@ interface State {
   /** The city being planned. The clock stops meanwhile. */
   draft: Draft | null
   selected: number | null
+  /** The railway being planned. The clock stops meanwhile. */
+  line: LineDraft | null
+  /** The railway the player tapped. */
+  railway: number | null
   /** The city that is open in 3D. */
   inside: number | null
   /** The player looks for a place for a building. The clock stops meanwhile. */
@@ -51,6 +69,13 @@ interface State {
   place: (id: number, placed: Placed, cost: number) => boolean
   remove: (id: number, placed: Placed) => void
   restart: () => void
+  startLine: (from: number) => void
+  /** Choose the city at the other end. The game finds the best way, or uses the drawn one. */
+  joinLine: (to: number, drawn?: [number, number][]) => void
+  traceLine: (trace: [number, number][] | null) => void
+  buildLine: () => void
+  tapRailway: (id: number) => void
+  closeLine: (id: number) => void
 }
 
 /** Only tell the player about an absence that lasted at least this many seconds. */
@@ -78,6 +103,8 @@ export const useGame = create<State>((set, get) => {
     spot: null,
     draft: null,
     selected: null,
+    line: null,
+    railway: null,
     inside: null,
     placing: false,
     away: null,
@@ -95,8 +122,8 @@ export const useGame = create<State>((set, get) => {
     },
     save,
     tick: (seconds) => {
-      const { ready, speed, draft, placing, away: report, game } = get()
-      if (!ready || !speed || draft || placing || report) return
+      const { ready, speed, draft, line, placing, away: report, game } = get()
+      if (!ready || !speed || draft || line || placing || report) return
       set({ game: advance(game, (seconds * speed) / TIME.secondsPerDay) })
     },
     leave: () => {
@@ -108,9 +135,12 @@ export const useGame = create<State>((set, get) => {
       leftAt = 0
     },
     setSpeed: (speed) => set({ speed }),
-    tapLand: (x, z) => set({ spot: { x, z }, selected: null }),
-    tapCity: (id) => set({ selected: id, spot: null }),
-    clear: () => set({ spot: null, selected: null, draft: null, away: null }),
+    tapLand: (x, z) => set({ spot: { x, z }, selected: null, railway: null }),
+    tapCity: (id) => {
+      if (get().line) get().joinLine(id)
+      else set({ selected: id, spot: null, railway: null })
+    },
+    clear: () => set({ spot: null, selected: null, draft: null, line: null, railway: null, away: null }),
     startDraft: () => {
       const { spot } = get()
       if (spot) set({ draft: { ...spot, radius: CITY.startRadius, name: '' }, spot: null, selected: null })
@@ -135,7 +165,7 @@ export const useGame = create<State>((set, get) => {
       set({ game: next, draft: null, selected: id, born: new Map(born).set(id, performance.now()) })
       save()
     },
-    enter: (id) => set({ inside: id, selected: id, spot: null, draft: null }),
+    enter: (id) => set({ inside: id, selected: id, spot: null, draft: null, line: null, railway: null }),
     goOut: () => {
       set({ inside: null, placing: false })
       save()
@@ -162,7 +192,35 @@ export const useGame = create<State>((set, get) => {
     },
     restart: () => {
       deleteSave().catch(() => {})
-      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, inside: null, placing: false, away: null, born: new Map() })
+      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, line: null, railway: null, inside: null, placing: false, away: null, born: new Map() })
+    },
+    startLine: (from) => set({ line: { from, to: null, points: null, byHand: false, trace: null, text: '' }, selected: null, spot: null, railway: null }),
+    joinLine: (to, drawn) => {
+      const { line, game } = get()
+      if (!line || to === line.from) return
+      const text = whyNoLine(game, line.from, to)
+      if (text) return set({ line: { ...line, to: null, points: null, trace: null, text } })
+      const [a, b] = [line.from, to].map((id) => game.cities.find((c) => c.id === id)!)
+      const points = drawn ? drawnRoute(a, b, drawn) : bestRoute(game.cities, a, b)
+      set({ line: { ...line, to, points, byHand: !!drawn, trace: null, text: points ? '' : `There is no way on dry land to ${b.name}.` } })
+    },
+    traceLine: (trace) => {
+      const { line } = get()
+      if (line) set({ line: { ...line, trace } })
+    },
+    buildLine: () => {
+      const { line, game } = get()
+      const next = line?.to != null && line.points && buildRailway(game, line.from, line.to, line.points)
+      if (!next) return
+      set({ game: next, line: null, railway: next.railways.at(-1)!.id })
+      save()
+    },
+    tapRailway: (id) => set({ railway: id, selected: null, spot: null }),
+    closeLine: (id) => {
+      const next = closeRailway(get().game, id)
+      if (!next) return
+      set({ game: next, railway: null })
+      save()
     },
   }
 })

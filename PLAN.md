@@ -97,23 +97,57 @@ Build -> earn -> people ask for more -> you decide -> build again, while the nei
 
 Population is a number. There are no individual people on screen. Life is shown with city size, lit windows, small cars, trains, ships and smoke.
 
-### Growth
-- Each city has its own population. The country total is the sum.
-- Monthly growth = 0.4% base
-  - +0.3% if there is extra food
-  - +0.3% if hospitals cover the city
-  - +0.4% if there are more jobs than workers
-  - +0.3% if a railway line reaches it
-  - -1.0% if food is short
-  - -0.5% if happiness is below 30
-- Keep the monthly rate between -2% and +2%.
-- People slowly move from weak towns to cities with jobs.
-- War, disease and disasters lower it.
+### Growth: the city score
+Every city has a score from 0 to 100. It decides if people come or go.
+
+| Part | Share | What counts |
+|---|---|---|
+| Jobs | 25% | Jobs compared with workers |
+| Utilities | 20% | Power and water compared with what the city needs |
+| Living conditions | 20% | Hospitals, schools, safety, cleanliness |
+| Transport | 15% | Roads, station, airport, traffic |
+| Space | 10% | Free area. Falls when the city is crowded |
+| Location | 5% | River, coast, resources. Lower near a tense border |
+| Weather | 5% | Climate and season |
+
+If utilities are below 30, the score cannot go above 40.
+
+**Each month**
+- **Births and deaths:** (living conditions - 40) / 60 x 0.5%
+- **Migration:** people move to cities with a score at least 10 higher.
+  - Leaving = population x 0.05% x (score gap - 10), at most 2% a month.
+  - The gap is measured to the best city. Then the people are shared between all the better cities.
+  - A rail link makes migration 1.5x faster, still under the 2% limit.
+  - Migration inside the country never creates or loses people.
+- **Leaving the country:** if every city is below 35, some people leave.
+
+**Growth has a cost.** More people need more power, water, jobs, homes and hospitals. The score of a fast-growing city falls unless the player keeps building.
+
+**Villages.** Most people of a new country live in villages, not in cities. They follow the same migration rule, so a good city fills with people from the villages. New homes are only built at a certain speed, which limits how many can arrive in a day. When the villages are nearly empty, cities can only grow by births or by taking people from each other.
+
+**Services.** The player builds power station, waterworks, hospital, school, police station, cleaning depot and factory once in each city, and makes them bigger when the city needs more. This works from the map card or inside the city.
+
+### Weather
+- Seasons change the need for power and the comfort of a city.
+- **Drought** cuts water, **heat** raises power use, **heavy rain** can flood cities beside a river.
+- A warning comes first, some days before.
+
+### Localities
+- Inside, a city is split into localities, each with its own score.
+- New buildings appear in the best localities first, such as near a station.
+- **Growing:** building sites, taller buildings, more traffic, more lights.
+- **Shrinking:** empty buildings, dark windows, closed shops. The worst localities empty first.
+
+### What the player sees
+- **City card:** score, growth rate with an up or down arrow, people arriving and leaving, and the top 2 problems in simple words.
+- **Country map:** a green or red arrow on each city, and thin moving lines that show where people are going.
+
+All numbers are in `src/game/balance.ts`.
 
 ### Building a city
 - Choose the place and the size of its area on the country map. It must be on open land inside your own borders, not on mountains, not over another city.
 - A bigger area costs more to build and more each day to run, but has room for more people.
-- A new city fills quickly with settlers, then growth slows as its area fills up.
+- A new city fills quickly with people from the villages, then growth depends on its score.
 - When the area is full, buildings get taller, or the player pays to expand.
 - Every city keeps growing while the player is on the map, in another city, or away.
 
@@ -141,15 +175,16 @@ More people means more tax, but also more need for food, hospitals, schools, pow
 
 ## 5. Railways
 
-A railway can only join **two cities that both have a station**. Stations are built inside each city. The line is then drawn on the country map with a finger or mouse. On the map it is only a line. Moving trains are seen inside cities.
+A railway can only join **two cities that both have a station**. Stations are built inside each city. The game finds the best way over the country map, or the player draws the line with a finger or mouse. On the map it is only a line. Trains are seen only inside a city: they arrive, stop at the station and leave.
 
 Before building, show cost, expected passengers and expected profit per day.
 
-- **Cost per tile:** plain 20, forest 30, hill 60, mountain 150, bridge 120. Each station 100.
-- **Passenger income per day between two stations:**
-  `0.001 x sqrt(popA x popB) / (1 + distance / 10)`
-- **Freight income:** +25 a day for joining a resource to a factory, or a factory to a port.
-- **Upkeep per day:** 1 per tile, 3 per mountain tile.
+- **Cost per map unit (2 km):** plain 30, forest 40, hill 80, mountain 200, bridge 160.
+- **Passengers per day between two stations:**
+  `0.05 x sqrt(popA x popB) / (1 + distance / 20)`, each pays 0.25.
+- **Freight income:** +60 a day for joining a factory to a port.
+- **Upkeep per day:** 1 per map unit, 3 in mountains.
+- A line cannot run through water or leave the country. A closed line gives half of its price back.
 
 Results the player should feel:
 - **Good line:** joins big cities, factories and the port. Strong daily profit.
@@ -363,7 +398,7 @@ Built in this order, and shown after each step:
 3. Placing railway line, station, airport, port, bridges and government buildings.
 4. Joining two cities by rail and earning money from it.
 
-Steps 1 to 3 are done. Saving and time away work from step 1. Resources and other buildings follow.
+All four steps are done. The city score comes next. Saving and time away work from step 1. Resources and other buildings follow.
 **Done when:** founding cities, joining them and watching money and people grow feels fun.
 
 ### Stage 2: People

@@ -80,6 +80,10 @@ dd { font-weight: 700; }
 .todo { color: var(--soft); }
 .buttons { display: flex; gap: 10px; }
 .buttons .main { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.rail, .choices { display: grid; gap: 6px; }
+.choices { grid-template-columns: 1fr 1fr; max-height: 34vh; overflow-y: auto; }
+.choices button { overflow: hidden; text-overflow: ellipsis; }
+.rail .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; font-weight: 500; text-align: left; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
 .note { padding: 10px 14px; background: #fff3c9; border: 1.5px solid var(--ink); border-radius: 8px; }
 
 .shade { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(20 40 50 / 0.45); z-index: 4; }

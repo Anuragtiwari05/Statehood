@@ -30,6 +30,8 @@ interface Car {
 }
 
 const GAP = 7.5
+/** Cars wait this far from the middle of a railway line. */
+const RAIL_STOP = 14.5
 
 /** Cars that drive on the left, keep their distance and wait at red lights. */
 export class Traffic {
@@ -43,6 +45,8 @@ export class Traffic {
   readonly matrices = new Float32Array(16 * 256)
   readonly kinds = new Uint8Array(256)
   count = 0
+  /** Crossings where a train comes. */
+  closed: Set<string> = new Set()
 
   constructor(
     private land: Relief,
@@ -139,6 +143,7 @@ export class Traffic {
       queue.forEach((car, n) => {
         let free = n ? queue[n - 1].s - car.s - GAP : 60
         if (car.s < lane.stop && this.busy.has(lane.to) && !this.green(lane.to, lane.axis)) free = Math.min(free, lane.stop - car.s)
+        if (this.closed.has(lane.to) && car.s < lane.length - RAIL_STOP + 1) free = Math.min(free, lane.length - RAIL_STOP - car.s)
         const best = car.turn ? Math.min(car.best, 6.5) : car.best
         const target = Math.max(0, Math.min(best, free * 0.9))
         car.speed += Math.max(-9 * seconds, Math.min(3.2 * seconds, target - car.speed))

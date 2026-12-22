@@ -139,12 +139,13 @@ export function PlacingCard({ kind, preview, onTurn, onCancel, onBuild }: Placin
 /** One building that stands already. */
 export function BuiltCard({ id, placed, onClose }: { id: number; placed: Placed; onClose: () => void }) {
   const city = useGame((s) => s.game.cities.find((c) => c.id === id))
+  const railways = useGame((s) => s.game.railways)
   const [asking, setAsking] = useState(false)
   useEffect(() => setAsking(false), [placed])
   if (!city || !city.placed.includes(placed)) return null
   const kind = placed.kind as Kind
   const without = { ...city, placed: city.placed.filter((p) => p !== placed) }
-  const why = whyKeep(city, placed)
+  const why = whyKeep(city, placed, railways)
   return (
     <section className="card inside" aria-label={BUILDS[kind].name}>
       <Close onClick={onClose} />

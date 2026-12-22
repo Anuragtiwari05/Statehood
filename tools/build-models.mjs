@@ -11,6 +11,7 @@ import sharp from 'sharp'
 const [, , from, ...only] = process.argv
 const out = 'public/models'
 
+// pictures: keep only this many of the largest textures, everything else gets one plain colour. without: parts to leave out.
 // scale: to metres. lods: share of the triangles kept at each level. flat: walls need no stored normals.
 const building = { flat: true, lods: [1, 0.3], texture: 1024 }
 const house = { flat: true, lods: [1, 0.35], texture: 512 }
@@ -42,6 +43,17 @@ const LIST = {
   containers: { ...landmark, scale: 0.17, texture: 512, lods: [1, 0.6] },
   ship: { ...steel, scale: 0.92, lods: [0.3, 0.06] },
   warehouse: { ...landmark, scale: 2.4, texture: 512, lods: [1, 0.5] },
+  hospital: { ...landmark, scale: 2.5, pictures: 0, without: /^(Cube\.00[123]|Cylinder\.00\d|Plane(\.00\d)?)$/, lods: [0.5, 0.2] },
+  school: { ...landmark, scale: 27, pictures: 3, lods: [0.6, 0.36] },
+  police: { ...landmark, scale: 0.026, pictures: 4, lods: [1, 0.7] },
+  powerhouse: { ...landmark, scale: 1.25, lods: [0.5, 0.12] },
+  waterworks: { ...landmark, scale: 3.7, pictures: 3, texture: 512, without: /Fence|Ladder|Rail|rail/, lods: [0.6, 0.15] },
+  water_tower: { ...landmark, scale: 15, texture: 512, lods: [0.8, 0.2] },
+  factory: { ...landmark, scale: 1.3, pictures: 5 },
+  garbage_truck: { ...landmark, scale: 0.0105, texture: 512, lods: [1, 0.25] },
+  tower_crane: { ...steel, scale: 1, lods: [0.3, 0.06] },
+  loco: { scale: 1.2, vehicle: true, flat: true, pictures: 1, texture: 1024, lods: [0.03, 0.006] },
+  coach: { scale: 1.6, vehicle: true, flat: true, pictures: 1, texture: 1024, lods: [0.05, 0.016] },
   bridge_beam: { ...landmark, scale: 0.01, align: 0, texture: 512, lods: [1, 0.6] },
   bridge_arch: { ...landmark, scale: 0.01, lods: [1, 0.5] },
   bridge_truss: { ...steel, scale: 1, align: 0, lods: [0.2, 0.05] },
@@ -73,9 +85,22 @@ async function pixels(texture) {
 async function collect(doc, spec) {
   const groups = new Map()
   const images = new Map()
+  const kept = spec.pictures === undefined ? null : await largest(doc, spec.pictures)
+  const colors = []
+  const inks = new Map()
+  /** The place of a plain colour in the small colour sheet. */
+  const ink = async (material) => {
+    if (!inks.has(material)) {
+      const factor = material?.getBaseColorFactor() ?? [0.8, 0.8, 0.8, 1]
+      const picture = material?.getBaseColorTexture()
+      const mean = picture ? (await sharp(picture.getImage()).stats()).channels.map((c) => toLinear(c.mean / 255)) : [1, 1, 1]
+      inks.set(material, colors.push([0, 1, 2].map((k) => factor[k] * (mean[k] ?? mean[0]))) - 1)
+    }
+    return inks.get(material)
+  }
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh()
-    if (!mesh) continue
+    if (!mesh || spec.without?.test(node.getName()) || spec.without?.test(node.getParentNode()?.getName() ?? '')) continue
     const m = node.getWorldMatrix()
     const flip = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0
     for (const prim of mesh.listPrimitives()) {
@@ -84,8 +109,10 @@ async function collect(doc, spec) {
       const texture = material?.getBaseColorTexture() ?? null
       if (texture && !images.has(texture)) images.set(texture, await pixels(texture))
       const image = images.get(texture)
-      const key = spec.bake ? 'baked' : (material ?? 'none')
-      if (!groups.has(key)) groups.set(key, { material, pos: [], uv: [], color: [], normal: [], index: [] })
+      const flat = kept && !kept.has(material)
+      const spot = flat ? await ink(material) : 0
+      const key = spec.bake ? 'baked' : flat ? 'colors' : (material ?? 'none')
+      if (!groups.has(key)) groups.set(key, { colors: flat ? colors : null, material, pos: [], uv: [], color: [], normal: [], index: [] })
       const g = groups.get(key)
       const [P, U, N, I] = [prim.getAttribute('POSITION'), prim.getAttribute('TEXCOORD_0'), prim.getAttribute('NORMAL'), prim.getIndices()]
       const base = g.pos.length / 3
@@ -95,7 +122,7 @@ async function collect(doc, spec) {
         const [x, y, z] = P.getElement(i, [])
         g.pos.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14])
         const uv = U ? U.getElement(i, []) : [0, 0]
-        g.uv.push(...uv)
+        g.uv.push(...(flat ? [(spot + 0.5) / 32, 0.5] : uv))
         const n = N ? N.getElement(i, []) : [0, 1, 0]
         const q = [m[0] * n[0] + m[4] * n[1] + m[8] * n[2], m[1] * n[0] + m[5] * n[1] + m[9] * n[2], m[2] * n[0] + m[6] * n[1] + m[10] * n[2]]
         const l = Math.hypot(...q) || 1
@@ -130,6 +157,39 @@ async function collect(doc, spec) {
     }
   }
   return [...groups.values()]
+}
+
+/** The materials with a picture that cover the most ground. */
+async function largest(doc, count) {
+  const area = new Map()
+  for (const node of doc.getRoot().listNodes()) {
+    const m = node.getWorldMatrix()
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      const material = prim.getMaterial()
+      if (!material?.getBaseColorTexture()) continue
+      const [P, I] = [prim.getAttribute('POSITION'), prim.getIndices()]
+      const at = (i) => {
+        const [x, y, z] = P.getElement(I ? I.getScalar(i) : i, [])
+        return [m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z, m[2] * x + m[6] * y + m[10] * z]
+      }
+      let sum = 0
+      for (let i = 0; i < (I ?? P).getCount(); i += 3) {
+        const [a, b, c] = [at(i), at(i + 1), at(i + 2)]
+        const [u, v] = [b.map((n, k) => n - a[k]), c.map((n, k) => n - a[k])]
+        sum += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2
+      }
+      area.set(material, (area.get(material) ?? 0) + sum)
+    }
+  }
+  return new Set([...area].sort((a, b) => b[1] - a[1]).slice(0, count).map(([k]) => k))
+}
+
+/** A small picture with one square for each plain colour. */
+async function colorSheet(colors) {
+  const data = Buffer.alloc(32 * 32 * 32 * 3)
+  const toByte = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 1024; x++) (colors[x >> 5] ?? [0.5, 0.5, 0.5]).forEach((v, k) => (data[(y * 1024 + x) * 3 + k] = toByte(v)))
+  return sharp(data, { raw: { width: 1024, height: 32, channels: 3 } }).png().toBuffer()
 }
 
 /** Separate objects standing apart from each other, such as the cars of a pack. */
@@ -240,9 +300,9 @@ function lod(group, share, spec) {
       // Leaves are loose cards. Keep some of them and make those bigger.
       return leafCards(all, stride, result, share)
     }
-    const flags = spec.trunk ? ['Permissive', 'Prune'] : spec.flat || spec.bake ? ['Permissive'] : []
-    ;[result] = MeshoptSimplifier.simplifyWithAttributes(result, pos, 3, extra, stride - 3, weights, null, target, spec.trunk ? 0.06 : share < 0.15 ? 0.12 : 0.03, flags)
-    if (result.length > target * 1.6 && spec.bake) [result] = MeshoptSimplifier.simplifySloppy(result, pos, 3, null, target, 0.2)
+    const flags = spec.trunk || spec.vehicle ? ['Permissive', 'Prune'] : spec.flat || spec.bake ? ['Permissive'] : []
+    ;[result] = MeshoptSimplifier.simplifyWithAttributes(result, pos, 3, extra, stride - 3, weights, null, target, spec.vehicle ? (share < 0.02 ? 0.05 : 0.012) : spec.trunk ? 0.06 : share < 0.15 ? 0.12 : 0.03, flags)
+    if (result.length > target * 1.6 && (spec.bake || (spec.vehicle && group.colors))) [result] = MeshoptSimplifier.simplifySloppy(result, pos, 3, null, target, 0.2)
   }
   return { data: all, stride, index: result }
 }
@@ -297,8 +357,9 @@ async function convert(name) {
     return { mid: [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2], size: hi.map((v, k) => (v - lo[k]) * spec.scale) }
   }
   const materials = new Map()
+  for (const g of groups) if (g.colors) materials.set(g, doc.createMaterial('colors').setRoughnessFactor(0.8).setMetallicFactor(0).setBaseColorTexture(doc.createTexture('colors').setImage(await colorSheet(g.colors)).setMimeType('image/png')))
   const material = (g) => {
-    const key = spec.bake ? 'baked' : g.material
+    const key = spec.bake ? 'baked' : g.colors ? g : g.material
     if (!materials.has(key)) {
       const m = doc.createMaterial(spec.bake ? 'baked' : g.material.getName()).setRoughnessFactor(0.8).setMetallicFactor(0)
       const t = spec.bake ? null : g.material.getBaseColorTexture()

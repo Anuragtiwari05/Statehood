@@ -7,6 +7,7 @@ import {
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
 import { amount, Close, Coin, Flag, perDay, Person } from './bits'
+import { CityRail, LineCard, RailwayCard } from './RailCards'
 import { useGame } from './store'
 
 const loadCity = () => import('../world/CityView')
@@ -16,7 +17,7 @@ function TopBar() {
   const game = useGame((s) => s.game)
   const speed = useGame((s) => s.speed)
   const setSpeed = useGame((s) => s.setSpeed)
-  const planning = useGame((s) => s.draft !== null || s.placing)
+  const planning = useGame((s) => s.draft !== null || s.line !== null || s.placing)
   const income = totalIncome(game)
   return (
     <header className="bar">
@@ -195,6 +196,7 @@ function CityCard({ id }: { id: number }) {
         </div>
       </dl>
       {built.length > 0 && <p className="hint">Built: {built.join(', ').toLowerCase().replace(/pm's/g, "PM's").replace(/hq/g, 'HQ')}.</p>}
+      <CityRail city={city} />
       {city.capital && <NextStep />}
       {income < 0 && <p className="hint">This city loses money until more people arrive.</p>}
       <button className="main" onClick={() => useGame.getState().enter(id)}>
@@ -277,6 +279,8 @@ export function App() {
   const ready = useGame((s) => s.ready)
   const spot = useGame((s) => s.spot)
   const drafting = useGame((s) => s.draft !== null)
+  const planning = useGame((s) => s.line !== null)
+  const railway = useGame((s) => s.railway)
   const selected = useGame((s) => s.selected)
   const away = useGame((s) => s.away)
   const none = useGame((s) => s.game.cities.length === 0)
@@ -358,11 +362,15 @@ export function App() {
               </svg>
             </button>
           </div>
-          {!drafting && <StartOver />}
+          {!drafting && !planning && <StartOver />}
           <div className="dock">
             {!saving && <p className="note">This browser does not allow saving. Your country will be lost when you close the page.</p>}
             {drafting ? (
               <DraftCard />
+            ) : planning ? (
+              <LineCard />
+            ) : railway !== null ? (
+              <RailwayCard key={railway} id={railway} />
             ) : spot ? (
               <SpotCard />
             ) : selected !== null ? (

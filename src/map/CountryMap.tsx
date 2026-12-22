@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { checkSite } from '../game/game'
+import { checkRoute, lineBetween, hasStation } from '../game/railway'
 import { useGame } from '../ui/store'
 import { buildAtlas, MAP_HALF, type Atlas } from './atlas'
 import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, type Screen, type View } from './draw'
@@ -154,7 +155,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       const still = !trip && !fingers.size && now - movedAt > 160
       const low = Math.min(spareX / screen.width, spareY / screen.height) < MARGIN * 0.5
       if (dirtyPage || spareX < 0 || spareY < 0 || grown > 1.7 || (still && (grown !== 1 || low))) {
-        drawPage(g, atlas, view, sheet, s.game.cities)
+        drawPage(g, atlas, view, sheet, s.game.cities, s.game.railways)
         Object.assign(drawn, view)
         page.current!.style.transform = ''
         dirtyPage = false
@@ -164,18 +165,37 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       if (dirtyTop) {
         const d = s.draft
         const plan = d && { x: d.x, z: d.z, radius: d.radius, ok: checkSite(s.game.cities, d.x, d.z, d.radius).ok }
-        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, selected: s.selected, spot: s.spot, plan, born: s.born, now })
+        const l = s.line
+        const line = l && {
+          ...l,
+          ok: !!l.points && checkRoute(l.points).ok,
+          open: s.game.cities.filter((c) => c.id !== l.from && hasStation(c) && !lineBetween(s.game.railways, l.from, c.id)).map((c) => c.id),
+        }
+        const chosen = s.game.railways.find((r) => r.id === s.railway) ?? null
+        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now })
         dirtyTop = moving
       }
     }
 
     const unsubscribe = useGame.subscribe((s, before) => {
       dirtyTop = true
-      if (s.game.cities.length !== before.game.cities.length) dirtyPage = true
+      if (s.game.cities.length !== before.game.cities.length || s.game.railways !== before.game.railways) dirtyPage = true
       if (s.game.day < before.game.day) mapControls.home()
       if (s.inside === null && before.inside !== null && before3D) {
         trip = { from: { ...view }, to: before3D, start: performance.now(), length: calm ? 1 : 900 }
         before3D = null
+      }
+      if (s.line && !before.line) {
+        // Show every city that can be joined, above the panel.
+        touched = true
+        const ends = s.game.cities.filter((c) => c.id === s.line!.from || hasStation(c))
+        const [x0, x1, z0, z1] = [Math.min(...ends.map((c) => c.x)), Math.max(...ends.map((c) => c.x)), Math.min(...ends.map((c) => c.z)), Math.max(...ends.map((c) => c.z))]
+        const phone = screen.width < 720
+        // Room for the names, which stand to the right of the cities.
+        const names = phone ? 110 : 130
+        const [w, h] = [screen.width - names - (phone ? 30 : 360), screen.height - (phone ? 330 : 170)]
+        const scale = Math.max(smallest(), Math.min(26, w / (x1 - x0 + 5), Math.max(120, h) / (z1 - z0 + 5)))
+        travel({ x: (x0 + x1) / 2 + (names / 2 - (phone ? 15 : 180)) / scale, z: (z0 + z1) / 2 + (phone ? 110 : 0) / scale, scale })
       }
       if (s.draft && !before.draft) {
         touched = true
@@ -187,7 +207,25 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     })
 
     // Fingers and mouse
-    let mode: 'pan' | 'size' | 'move' | null = null
+    let mode: 'pan' | 'size' | 'move' | 'draw' | null = null
+    let trace: [number, number][] = []
+    const cityAt = (p: { x: number; y: number }, room = 0) =>
+      useGame.getState().game.cities.find((c) => {
+        const [cx, cy] = toScreen(view, screen, c.x, c.z)
+        const w = Math.max(44, iconWidth(view, c.population)) + room
+        return Math.hypot(p.x - cx, p.y - cy) < c.radius * view.scale + room || (Math.abs(p.x - cx) < w / 2 && p.y < cy + 14 && p.y > cy - w)
+      })
+    /** A railway under the finger. */
+    const railwayAt = (p: { x: number; y: number }) =>
+      useGame.getState().game.railways.find((r) =>
+        r.points.some((b, n) => {
+          if (!n) return false
+          const [ax, ay] = toScreen(view, screen, ...r.points[n - 1])
+          const [bx, by] = toScreen(view, screen, ...b)
+          const t = Math.max(0, Math.min(1, ((p.x - ax) * (bx - ax) + (p.y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)))
+          return Math.hypot(p.x - ax - (bx - ax) * t, p.y - ay - (by - ay) * t) < 13
+        }),
+      )
     let travelled = 0
     let from = { x: 0, y: 0 }
     let pinch = 0
@@ -197,7 +235,8 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
     const what = (x: number, y: number, touch: boolean) => {
-      const { draft } = useGame.getState()
+      const { draft, line } = useGame.getState()
+      if (line) return cityAt({ x, y }, touch ? 16 : 6)?.id === line.from ? 'draw' : 'pan'
       if (!draft) return 'pan'
       const [cx, cy] = toScreen(view, screen, draft.x, draft.z)
       const r = draft.radius * view.scale
@@ -216,11 +255,13 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         from = p
         mode = what(p.x, p.y, e.pointerType !== 'mouse')
         const { draft } = useGame.getState()
+        trace = []
         if (draft) {
           const [cx, cy] = toScreen(view, screen, draft.x, draft.z)
           grab = mode === 'size' ? [Math.hypot(p.x - cx, p.y - cy) - draft.radius * view.scale, 0] : [p.x - cx, p.y - cy]
         }
       } else {
+        if (mode === 'draw') useGame.getState().traceLine(null)
         mode = 'pan'
         travelled = 99
         const [a, b] = [...fingers.values()]
@@ -233,7 +274,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       if (!old) {
         if (e.pointerType === 'mouse') {
           const w = what(p.x, p.y, false)
-          el.style.cursor = w === 'size' ? 'ew-resize' : w === 'move' ? 'move' : ''
+          el.style.cursor = w === 'size' ? 'ew-resize' : w === 'move' ? 'move' : w === 'draw' ? 'crosshair' : ''
         }
         return
       }
@@ -250,6 +291,13 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       } else if (mode === 'size' && draft) {
         const [cx, cy] = toScreen(view, screen, draft.x, draft.z)
         changeDraft({ radius: (Math.hypot(p.x - cx, p.y - cy) - grab[0]) / view.scale })
+      } else if (mode === 'draw') {
+        const [x, z] = toMap(view, screen, p.x, p.y)
+        const last = trace.at(-1)
+        if (!last || Math.hypot(x - last[0], z - last[1]) > 5 / view.scale) {
+          trace.push([x, z])
+          if (trace.length > 1) useGame.getState().traceLine(trace.slice())
+        }
       } else if (mode === 'move' && draft) {
         const [x, z] = toMap(view, screen, p.x - grab[0], p.y - grab[1])
         changeDraft({ x, z })
@@ -263,6 +311,13 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     const up = (e: PointerEvent) => {
       const p = at(e)
       if (!fingers.delete(e.pointerId)) return
+      if (mode === 'draw' && travelled > TAP_MOVE && !fingers.size) {
+        const s = useGame.getState()
+        const end = e.type === 'pointercancel' ? undefined : cityAt(p, 18)
+        if (end && s.line && end.id !== s.line.from) s.joinLine(end.id, trace)
+        else s.traceLine(null)
+        return
+      }
       if (fingers.size || e.type === 'pointercancel' || travelled > TAP_MOVE) return
       const s = useGame.getState()
       const [x, z] = toMap(view, screen, p.x, p.y)
@@ -270,12 +325,11 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         if (mode === 'pan') s.changeDraft({ x, z })
         return
       }
-      const hit = s.game.cities.find((c) => {
-        const [cx, cy] = toScreen(view, screen, c.x, c.z)
-        const w = Math.max(44, iconWidth(view, c.population))
-        return Math.hypot(p.x - cx, p.y - cy) < c.radius * view.scale || (Math.abs(p.x - cx) < w / 2 && p.y < cy + 14 && p.y > cy - w)
-      })
-      if (hit) s.tapCity(hit.id)
+      const hit = cityAt(p)
+      if (hit) return s.tapCity(hit.id)
+      if (s.line) return
+      const line = railwayAt(p)
+      if (line) s.tapRailway(line.id)
       else s.tapLand(x, z)
     }
     const wheel = (e: WheelEvent) => {
@@ -295,7 +349,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         '-': () => zoomAt(0.8, screen.width / 2, screen.height / 2),
         Enter: () => {
           const s = useGame.getState()
-          if (!s.draft) s.tapLand(view.x, view.z)
+          if (!s.draft && !s.line) s.tapLand(view.x, view.z)
         },
       }
       const run = moves[e.key]

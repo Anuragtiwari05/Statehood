@@ -120,6 +120,44 @@ export const BUILD = {
   defence: { cost: 600, upkeep: 5, growth: 0.03 },
 } satisfies Record<string, BuildNumbers>
 
+/** Railways on the country map. Lengths are in map units. */
+export const RAILWAY = {
+  /** Price of one map unit on each kind of ground, and its running cost in one day. */
+  cost: { plain: 30, forest: 40, hill: 80, mountain: 200, bridge: 160 },
+  upkeep: { plain: 1, forest: 1, hill: 1, mountain: 3, bridge: 1.5 },
+  hillHeight: 1.35,
+  riverHalf: 0.36,
+  /** Going right through another city is possible, but not wanted. */
+  throughCity: 60,
+  /** Passengers in one day = this x square root of (people x people) / (1 + length / farAway). */
+  passengers: 0.05,
+  farAway: 20,
+  ticket: 0.25,
+  /** Money in one day for joining a factory to a port. */
+  freight: 60,
+  refund: 0.5,
+}
+
+/** Trains in the 3D city. Metres and seconds. */
+export const TRAINS = {
+  speed: 24,
+  brake: 0.95,
+  start: 0.75,
+  /** How long a train stands at the platform. */
+  wait: 13,
+  /** Seconds between two trains in one direction: with many passengers, and with few. */
+  every: [65, 150],
+  sooner: 14,
+  /** Coaches behind the engine: at least, at most. */
+  coaches: [3, 6],
+  /** Each doubling of the passengers in one day above this brings one more coach. */
+  fewPassengers: 60,
+  /** The first train stops this long after the player comes in. */
+  firstStop: 11,
+  /** Cars stop this long before a train. */
+  warning: 6,
+}
+
 export const PLACING = {
   /** For each building that has to make room. */
   perMovedBuilding: 5,

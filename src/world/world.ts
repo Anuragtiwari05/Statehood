@@ -12,12 +12,13 @@ import { farBuilding, farTrees } from './far'
 import { BRIDGE_HEIGHT, landMeshes, markGeometry, padGeometry, railGeometry, roadGeometry, roadHeights, roadSides, siteGeometry, siteLevel, waterMesh } from './ground'
 import { Copies } from './instances'
 import { Library, type Model } from './library'
-import { buildingMaterial, farBuildingMaterial, farTreeMaterial, frameMaterial, groundMaterial, leafMaterial, markMaterial, padMaterial, railMaterial, roadMaterial, shared, siteMaterial, waterMaterial } from './materials'
+import { buildingMaterial, farBuildingMaterial, farTreeMaterial, frameMaterial, groundMaterial, leafMaterial, markMaterial, padMaterial, railMaterial, roadMaterial, shared, siteMaterial, trainMaterial, waterMaterial } from './materials'
 import { QUALITY, type Quality, type Settings } from './quality'
 import { freeTest, wildTrees, woods } from './scatter'
 import { flightAt, isFrame, modelsOf, piecesOf, siteTrees, type Piece } from './sites'
 import { clockTimes, shortestWay, Sky } from './sky'
 import { Traffic } from './traffic'
+import { Trains } from './trains'
 
 export type DayTime = 'auto' | 'morning' | 'dusk' | 'night'
 export interface Label {
@@ -95,6 +96,10 @@ export class CityWorld {
   private lampDots!: THREE.Points
   private carKit: Copies[][][] = []
   private carShade!: Copies
+  private trains: Trains | null = null
+  /** Engine and coach, each detailed and simple. */
+  private trainKit: Copies[][][] = []
+  private beams: Copies | null = null
   private materials!: { frames: Map<THREE.Texture | null, THREE.Material>; ground: THREE.Material; painted: THREE.Material; leaves: Map<THREE.Texture | null, THREE.Material>; textured: Map<THREE.Texture | null, THREE.Material> }
   private roads!: THREE.Mesh
   private pads!: THREE.Mesh
@@ -107,6 +112,8 @@ export class CityWorld {
   private sorted = 0
   private shadowAt = { x: 1e9, z: 0, half: 0, sun: new THREE.Vector3() }
   private stopped = false
+  /** The common clock when the player came in. */
+  private opened = 0
   private rising = 0
   time = clockTimes.morning
   dayTime: DayTime = 'auto'
@@ -127,6 +134,8 @@ export class CityWorld {
     private city: City,
     quality: Quality,
     start: Look,
+    /** Passengers in one day on all lines of this city, or 0 when no other city is joined to it. */
+    private passengers = 0,
   ) {
     this.settings = QUALITY[quality]
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.settings.effects, powerPreference: 'high-performance', stencil: false })
@@ -182,7 +191,7 @@ export class CityWorld {
     }
     const first = growCity(plan, this.city.population, this.city.seed)
     await pause()
-    const [grass, soil, rock, sand, asphalt, pavers, concrete, grassN, rockN, sky, trees, lamp, cars] = await Promise.all([
+    const [grass, soil, rock, sand, asphalt, pavers, concrete, grassN, rockN, sky, trees, lamp, cars, trains] = await Promise.all([
       ...['grass', 'soil', 'rock', 'sand', 'asphalt', 'pavers', 'concrete'].map((n) => step(library.picture(n))),
       step(library.picture('grass_normal', false)),
       step(library.picture('rock_normal', false)),
@@ -190,8 +199,9 @@ export class CityWorld {
       step(Promise.all(TREE_MODELS.map((n) => library.model(n)))),
       step(library.model('street_light')),
       step(Promise.all(Array.from({ length: CARS }, (_, n) => library.model(`cars:${n}`)))),
+      step(Promise.all(this.passengers ? ['loco', 'coach'].map((n) => library.model(n)) : [])),
       ...[...new Set([...first.buildings.map((b) => b.model), ...this.city.placed.flatMap((p) => modelsOf(p.kind as Kind))])].map((n) => step(library.model(n))),
-    ] as [Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<Awaited<ReturnType<typeof Sky.load>>>, Promise<Model[]>, Promise<Model>, Promise<Model[]>])
+    ] as [Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<Awaited<ReturnType<typeof Sky.load>>>, Promise<Model[]>, Promise<Model>, Promise<Model[]>, Promise<Model[]>])
     if (this.stopped) return
 
     // Sky and light
@@ -233,6 +243,7 @@ export class CityWorld {
     this.makeTrees(trees)
     this.makeCars(cars)
     this.makeLamps(lamp)
+    this.makeTrains(trains)
     this.wild = wildTrees(land, plan, settings.trees)
     this.apply(first, false)
     this.placeThings(false)
@@ -321,6 +332,13 @@ export class CityWorld {
     this.carShade.mesh.renderOrder = 1
   }
 
+  private makeTrains(models: Model[]) {
+    this.trainKit = models.map((m) => m.lods.map((parts) => parts.map((p) => this.keep(new Copies(this.scene, p.geometry, this.keep(trainMaterial(p.map, p.plain)), { receive: true }, 16)))))
+    if (!models.length) return
+    this.beams = this.keep(new Copies(this.scene, this.glow.mesh.geometry, this.glow.mesh.material as THREE.Material, {}, 8))
+    this.beams.mesh.renderOrder = 4
+  }
+
   private makeLamps(model: Model) {
     const metal = this.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))
     this.lampKit = model.lods.map((parts) => this.keep(new Copies(this.scene, parts[0].geometry, metal, { shadow: true }, 64)))
@@ -390,10 +408,13 @@ export class CityWorld {
     this.buildings = buildings
 
     if (!old || old.roads.size !== growth.roads.size) {
+      const crossings = this.levelCrossings(growth)
+      const station = this.city.placed.find((p) => p.kind === 'station')
+      this.trains = this.passengers && plan.rail && station ? new Trains(plan.rail, station, plan.radius, this.passengers, crossings) : null
       this.roads.geometry.dispose()
       this.roads.geometry = roadGeometry(land, plan, growth.roads)
       this.rail.geometry.dispose()
-      this.rail.geometry = plan.rail ? railGeometry(plan.rail, this.levelCrossings(growth)) : new THREE.BufferGeometry()
+      this.rail.geometry = plan.rail ? railGeometry(plan.rail, [...crossings.values()]) : new THREE.BufferGeometry()
       this.rail.visible = !!plan.rail
     }
     this.traffic.setRoads(growth)
@@ -419,7 +440,7 @@ export class CityWorld {
   }
 
   /** Where roads cross the railway line: middle and half width. */
-  private levelCrossings(growth: Growth) {
+  private levelCrossings(growth: Growth): Map<string, [number, number, number]> {
     const { rail, roads, at } = this.plan
     const { blockLong: BU, blockShort: BV } = CITY_VIEW
     const spots = new Map<string, [number, number, number]>()
@@ -430,7 +451,7 @@ export class CityWorld {
         if ((rail.along ? j : i) === rail.n) spots.set(node, [...at(i * BU, j * BV), road.half])
       }
     }
-    return [...spots.values()]
+    return spots
   }
 
   private standing(piece: Piece, born: number): Piece & Standing {
@@ -849,6 +870,34 @@ export class CityWorld {
     this.sorted = now
   }
 
+  private runTrains() {
+    const { trains, beams } = this
+    if (!trains || !beams) return
+    trains.update(shared.time.value - this.opened)
+    this.traffic.closed = trains.closed
+    const eye = this.man.camera.position
+    const all = this.trainKit.flat(2)
+    all.forEach((c) => c.start())
+    beams.start()
+    const m = trains.matrices
+    const dark = shared.night.value > 0.02
+    const shade = new Float32Array(16)
+    for (let n = 0; n < trains.count; n++) {
+      const k = n * 16
+      const d = Math.hypot(m[k + 12] - eye.x, m[k + 13] - eye.y, m[k + 14] - eye.z)
+      this.trainKit[trains.kinds[n]][d < this.settings.near * 0.75 ? 0 : 1].forEach((c) => c.add(m, k))
+      for (let i = 0; i < 16; i++) shade[i] = m[k + i] * (i < 4 ? 1.7 : i > 7 && i < 12 ? 4.2 : 1)
+      this.carShade.add(shade, 0)
+      if (!dark || trains.kinds[n]) continue
+      // The light of the engine on the track ahead.
+      for (let i = 0; i < 16; i++) shade[i] = i < 4 ? m[k + i] * 15 : i > 7 && i < 12 ? m[k + i] * 60 : m[k + i] + (i > 11 && i < 15 ? m[k + i - 4] * 34 : 0)
+      shade[13] += 0.35
+      beams.add(shade, 0)
+    }
+    all.forEach((c) => c.finish())
+    beams.finish()
+  }
+
   private drive(seconds: number) {
     this.traffic.update(seconds)
     const { matrices, kinds, count } = this.traffic
@@ -864,6 +913,7 @@ export class CityWorld {
       this.carKit[kinds[n]][d < near * 0.7 ? 0 : 1].forEach((c) => c.add(matrices, k))
       if (d < middle * 2) this.carShade.add(matrices, k)
     }
+    this.runTrains()
     all.forEach((c) => c.finish())
     this.carShade.finish()
   }
@@ -959,6 +1009,7 @@ export class CityWorld {
 
   start() {
     this.last = performance.now()
+    this.opened = shared.time.value
     const loop = (now: number) => {
       if (this.stopped) return
       this.frame = requestAnimationFrame(loop)

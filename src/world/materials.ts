@@ -292,6 +292,16 @@ export function frameMaterial(map: THREE.Texture | null, gain = 1) {
   return new THREE.MeshStandardMaterial({ map, vertexColors: !map, flatShading: true, roughness: 0.7, metalness: 0, side: THREE.DoubleSide, color: new THREE.Color(gain, gain, gain) })
 }
 
+/** Engines and coaches. In the dark there is light behind the windows, which are the only strong blue in the sheet of plain colours. */
+export function trainMaterial(map: THREE.Texture | null, plain: boolean) {
+  const m = new THREE.MeshStandardMaterial({ map, flatShading: true, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide })
+  if (!plain) return m
+  return extend(m, 'train', { night: shared.night }, [], [
+    ['common', 'uniform float night;'],
+    ['emissivemap_fragment', 'if (diffuseColor.b > diffuseColor.r * 4.0 && diffuseColor.b > 0.1) totalEmissiveRadiance += vec3(1.5, 1.0, 0.5) * night;'],
+  ])
+}
+
 /** Ground of what the player built. spot = metres right and front of the middle, kind. */
 export function siteMaterial(t: { grass: THREE.Texture; pavers: THREE.Texture; concrete: THREE.Texture; asphalt: THREE.Texture }) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })

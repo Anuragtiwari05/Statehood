@@ -7,6 +7,8 @@ export interface Part {
   leaves: boolean
   /** Its picture has holes, as in railings and battlements. */
   holes: boolean
+  /** Coloured from the small sheet of plain colours. */
+  plain: boolean
   map: THREE.Texture | null
 }
 
@@ -98,7 +100,7 @@ export class Library {
         this.shrink(map)
       }
       const geometry = this.keep(plain(o.geometry as THREE.BufferGeometry, o.matrixWorld))
-      ;(lods[Number(match[2])] ??= []).push({ geometry, leaves: material.name === 'leaves', holes: HOLES.has(file), map })
+      ;(lods[Number(match[2])] ??= []).push({ geometry, leaves: material.name === 'leaves', holes: HOLES.has(file), plain: material.name === 'colors', map })
       this.trash.push(o.geometry, material)
       if (map) this.trash.push(map)
     })
