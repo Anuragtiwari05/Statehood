@@ -4,7 +4,10 @@ import { advance, expandCity, foundCity, makeBigger, newGame, orderService, pass
 import { bestRoute, buildRailway, closeRailway, drawnRoute, shorterLines, whyNoLine } from '../game/railway'
 import { listen } from '../game/demands'
 import { buildWork, type WorkKind } from '../game/works'
-import { deleteSave, readSave, writeSave } from '../game/save'
+import { coastDistance } from '../game/land'
+import { atWar } from '../game/nations'
+import { deleteSave, readPeace, readSave, writePeace, writeSave } from '../game/save'
+import { moveWar, sendArmy, siteAt } from '../game/war'
 
 export interface Draft {
   x: number
@@ -27,7 +30,7 @@ export interface LineDraft {
 }
 
 /** Where the player is inside the government. */
-export type Room = 'all' | 'parliament' | 'office' | 'bank' | 'finance' | 'revenue' | 'court' | 'defence'
+export type Room = 'all' | 'world' | 'vote' | 'parliament' | 'office' | 'bank' | 'finance' | 'revenue' | 'court' | 'defence'
 
 interface State {
   ready: boolean
@@ -44,6 +47,11 @@ interface State {
   railway: number | null
   /** The farm or mine the player tapped. */
   work: number | null
+  /** The army that waits for an order, and the place of a country that the player tapped. */
+  army: number | null
+  site: string | null
+  /** The leader on the phone. */
+  call: number | null
   /** The government room that is open. The clock stops meanwhile. */
   room: Room | null
   /** The city that is open in 3D. */
@@ -84,6 +92,12 @@ interface State {
   tapWork: (id: number) => void
   buildWork: (kind: WorkKind) => void
   openRoom: (room: Room | null) => void
+  /** Open the phone, with a leader or with the list. */
+  phone: (leader: number | null) => void
+  tapArmy: (id: number) => void
+  tapSite: (id: string) => void
+  /** The country as it was before the war. */
+  goBack: () => Promise<boolean>
   /** Do something with the rules, and keep it. False when the rules say no. */
   act: (rule: (game: Game) => Game | null) => boolean
   /** Give new services their place in the 3D city. */
@@ -96,6 +110,8 @@ interface State {
   tapRailway: (id: number) => void
   closeLine: (id: number) => void
 }
+
+const nothing = { spot: null, selected: null, railway: null, work: null, army: null, site: null }
 
 /** Only tell the player about an absence that lasted at least this many seconds. */
 const WORTH_TELLING = 120
@@ -117,6 +133,11 @@ export const useGame = create<State>((set, get) => {
     return { game: result.game, ...(tell && { away: result.report }) }
   }
 
+  /** Keep the country as it was before a war begins. */
+  const keepPeace = (before: Game, after: Game) => {
+    if (!atWar(before) && atWar(after)) writePeace(before).catch(() => {})
+  }
+
   return {
     ready: false,
     game: fresh(),
@@ -127,6 +148,9 @@ export const useGame = create<State>((set, get) => {
     line: null,
     railway: null,
     work: null,
+    army: null,
+    site: null,
+    call: null,
     room: null,
     inside: null,
     placing: false,
@@ -146,10 +170,13 @@ export const useGame = create<State>((set, get) => {
     save,
     tick: (seconds) => {
       const { ready, speed, draft, line, placing, room, away: report, game } = get()
-      if (!ready || !speed || draft || line || placing || room || report) return
-      const next = advance(game, (seconds * speed) / TIME.secondsPerDay)
-      // Letters come once a day, and only while somebody plays.
-      set({ game: Math.floor(next.day) === Math.floor(game.day) ? next : listen(next) })
+      if (!ready || !speed || draft || line || placing || room || report || game.world.lost !== null) return
+      const days = (seconds * speed) / TIME.secondsPerDay
+      // Armies walk and letters come only while somebody plays.
+      const next = moveWar(advance(game, days), days)
+      const now = Math.floor(next.day) === Math.floor(game.day) ? next : listen(next)
+      keepPeace(game, now)
+      set({ game: now })
     },
     leave: () => {
       leftAt = Date.now()
@@ -160,16 +187,48 @@ export const useGame = create<State>((set, get) => {
       leftAt = 0
     },
     setSpeed: (speed) => set({ speed }),
-    tapLand: (x, z) => set({ spot: { x, z }, selected: null, railway: null, work: null }),
-    tapWork: (id) => set({ work: id, spot: null, selected: null, railway: null }),
+    tapLand: (x, z) => {
+      const { army, game } = get()
+      // An army goes to the tapped land.
+      if (army !== null && game.world.armies.some((a) => a.id === army)) {
+        if (coastDistance(x, z) > 0.2) get().act((g) => sendArmy(g, army, `at:${x.toFixed(2)}:${z.toFixed(2)}`))
+        return
+      }
+      set({ ...nothing, spot: { x, z } })
+    },
+    tapWork: (id) => set({ ...nothing, work: id }),
+    tapArmy: (id) => {
+      const { army, game } = get()
+      const [own, tapped] = [army, id].map((k) => game.world.armies.find((a) => a.id === k))
+      if (own?.owner === 0 && tapped && tapped.owner > 0 && game.world.nations[tapped.owner - 1].war !== null) get().act((g) => sendArmy(g, own.id, `army:${id}`))
+      else set({ ...nothing, army: id })
+    },
+    tapSite: (id) => {
+      const { army, game } = get()
+      const own = game.world.armies.find((a) => a.id === army && a.owner === 0)
+      const place = siteAt(game, id)
+      if (own && place && (place.owner === 0 || game.world.nations[place.owner - 1].war !== null)) get().act((g) => sendArmy(g, own.id, id))
+      else set({ ...nothing, site: id })
+    },
+    phone: (call) => set({ call, room: 'world' }),
+    goBack: async () => {
+      const old = await readPeace().catch(() => null)
+      if (!old) return false
+      // Nobody has to run into the same war again on the same day.
+      const news = old.world.news.map((e) => ({ ...e, day: Math.floor(old.day) }))
+      set({ ...nothing, room: null, inside: null, placing: false, game: { ...old, gov: { ...old.gov, tension: old.gov.tension.map((t) => Math.max(0, t - 12)) }, world: { ...old.world, news, lost: null } } })
+      save()
+      return true
+    },
     buildWork: (kind) => {
       const { spot, game } = get()
       if (spot && get().act((g) => buildWork(g, kind, spot.x, spot.z))) set({ spot: null, work: game.nextId })
     },
-    openRoom: (room) => set({ room }),
+    openRoom: (room) => set({ room, ...(room !== 'world' && { call: null }) }),
     act: (rule) => {
       const next = rule(get().game)
       if (!next) return false
+      keepPeace(get().game, next)
       set({ game: next })
       save()
       return true
@@ -180,9 +239,9 @@ export const useGame = create<State>((set, get) => {
     },
     tapCity: (id) => {
       if (get().line) get().joinLine(id)
-      else set({ selected: id, spot: null, railway: null, work: null })
+      else set({ ...nothing, selected: id })
     },
-    clear: () => set({ work: null, spot: null, selected: null, draft: null, line: null, railway: null, away: null }),
+    clear: () => set({ ...nothing, draft: null, line: null, away: null }),
     startDraft: () => {
       const { spot } = get()
       if (spot) set({ draft: { ...spot, radius: CITY.startRadius, name: '' }, spot: null, selected: null })
@@ -207,7 +266,7 @@ export const useGame = create<State>((set, get) => {
       set({ game: next, draft: null, selected: id, born: new Map(born).set(id, performance.now()) })
       save()
     },
-    enter: (id) => set({ work: null, inside: id, selected: id, spot: null, draft: null, line: null, railway: null }),
+    enter: (id) => set({ ...nothing, inside: id, selected: id, draft: null, line: null }),
     goOut: () => {
       set({ inside: null, placing: false })
       save()
@@ -247,9 +306,9 @@ export const useGame = create<State>((set, get) => {
     },
     restart: () => {
       deleteSave().catch(() => {})
-      set({ game: fresh(), speed: 1, spot: null, draft: null, selected: null, line: null, railway: null, work: null, room: null, inside: null, placing: false, away: null, born: new Map() })
+      set({ game: fresh(), speed: 1, ...nothing, draft: null, line: null, call: null, room: null, inside: null, placing: false, away: null, born: new Map() })
     },
-    startLine: (from) => set({ line: { from, to: null, points: null, byHand: false, trace: null, text: '' }, selected: null, spot: null, railway: null }),
+    startLine: (from) => set({ line: { from, to: null, points: null, byHand: false, trace: null, text: '' }, ...nothing }),
     joinLine: (to, drawn) => {
       const { line, game } = get()
       if (!line || to === line.from) return
@@ -270,7 +329,7 @@ export const useGame = create<State>((set, get) => {
       set({ game: next, line: null, railway: next.railways.at(-1)!.id })
       save()
     },
-    tapRailway: (id) => set({ railway: id, selected: null, spot: null, work: null }),
+    tapRailway: (id) => set({ ...nothing, railway: id }),
     closeLine: (id) => {
       const next = closeRailway(get().game, id)
       if (!next) return

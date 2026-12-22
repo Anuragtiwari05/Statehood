@@ -119,6 +119,7 @@ export class CityWorld {
   private sorted = 0
   private shadowAt = { x: 1e9, z: 0, half: 0, sun: new THREE.Vector3() }
   private stopped = false
+  paused = false
   /** The common clock when the player came in. */
   private opened = 0
   private rising = 0
@@ -1050,7 +1051,9 @@ export class CityWorld {
     const loop = (now: number) => {
       if (this.stopped) return
       this.frame = requestAnimationFrame(loop)
-      this.draw(now)
+      // A room of the government covers the city.
+      if (this.paused) this.last = now
+      else this.draw(now)
     }
     this.frame = requestAnimationFrame(loop)
   }

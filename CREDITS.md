@@ -80,6 +80,40 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `water_tower` | [Weathered Water Tower](https://sketchfab.com/3d-models/bff3a33dff32414e83fa57e650e701ce) | Pippa |
 | `waterworks` | [Water Treatment Plant](https://sketchfab.com/3d-models/ecd23ff01937450596dd6dafd85fb33b) | Rosbergen Designs |
 
+## Rooms inside the government buildings
+
+From [Sketchfab](https://sketchfab.com), [CC Attribution](https://creativecommons.org/licenses/by/4.0/) where nothing else is said. Made smaller, and some got new colours or were turned and seated, by `tools/build-rooms.mjs` and `tools/build-members.mjs`.
+
+| File | Model | Author |
+|---|---|---|
+| `banklamp` | [Old Table Lamp V02](https://sketchfab.com/3d-models/70659923adc74413ba983516139e222d) | MAR.COS. |
+| `cabinet` | [File Cabinet](https://sketchfab.com/3d-models/e7fec8b453ef4105ace383dde017485c) | Shorty_Digitan |
+| `carpet_a` | [Fine Persian Heriz Carpet](https://sketchfab.com/3d-models/e198f1099ac34274ae2c867226adde79) | mfb64 |
+| `column_a` | [Ionic Column SketchUp II](https://sketchfab.com/3d-models/6e20df5cb27f49b88cc6c7a195981ed4) | Laetitia Irata |
+| `curtains` | [Curtains](https://sketchfab.com/3d-models/e5b01c717dbd4244b861168eddd67375) | CommunicationNode |
+| `desk_a` | [Antique Desk](https://sketchfab.com/3d-models/c491f647da5947978ba8113951ee2efc) | Matthew Collings |
+| `desk_b` | [Antique wooden desk](https://sketchfab.com/3d-models/67cc4558a0e74bb6be61a1af1eb13b66) | Lorenzo Drago |
+| `member1` to `member5`, `speaker` | [All Characters](https://sketchfab.com/3d-models/cf7b9b312db4400c9d99ed40739b411a) | RachelC04 |
+| `gavel` | [Judge's Gavel](https://sketchfab.com/3d-models/8d95b6f773474828ac1ee80de45b2e3d) | _ |
+| `globe_b` | [Celestial globe](https://sketchfab.com/3d-models/341fa8a777e94883841409438756f747) | Virtual Museums of Małopolska, CC0 |
+| `judgechair` | [Executive Office Chair](https://sketchfab.com/3d-models/88e43eb5dc55498dace0bda014603b3d) | subhashssimon |
+| `leather` | [Leather Armchair (gamedev)](https://sketchfab.com/3d-models/b7235310a7a74d10b591b85a1b16437b) | VITALIY MARUSEV |
+| `lectern` | [Podium](https://sketchfab.com/3d-models/e228f4566ef54a268a16a538a1cd1f74) | awa |
+| `pew` | [Church Pew Bench](https://sketchfab.com/3d-models/9b8ceb6bc94745b69b822cdeccb3a6d2) | tori.cane |
+| `phone` | [Vintage Telephone](https://sketchfab.com/3d-models/5b5d2f1ece3745279f2129fff13933d5) | Maxim Mavrichev |
+| `radio` | [Military Radio](https://sketchfab.com/3d-models/f5c8f0420f054b32a2e977fbcd248d84) | curichenkow |
+| `redphone` | [Red Telephone (Emergency Phone)](https://sketchfab.com/3d-models/0beb78c11c0f4537a27c53f8e46ddb86) | TrickyEgor |
+| `rostrum` | [Reception Desk](https://sketchfab.com/3d-models/d23cfdf8128345d7b886ebb9affad2e8) | Yvonne DeBandi |
+| `seat` | [Theater Chair - Red Velvet](https://sketchfab.com/3d-models/87815e72aa35450198e1cd98e888d68f) | Glowbox 3D |
+| `table6` | [Conference Table - rectangular 6m](https://sketchfab.com/3d-models/1ba845e95a964809a9437c2a92ac59ab) | MozillaHubs |
+| `throne` | [Throne](https://sketchfab.com/3d-models/bfc6d2989bb0411d9572733d35c3e6d1) | Nils Folker |
+| `typewriter` | [Typewriter](https://sketchfab.com/3d-models/f8339a2f7ea849b8afbebb76a40e1759) | Francesco Coldesina |
+| `vault` | [Bank vault - Armored Door - Low poly](https://sketchfab.com/3d-models/627c684249a848f99f84b6941caddc49) | tasha.kosaykina |
+
+Furniture from [Poly Haven](https://polyhaven.com), [CC0](https://creativecommons.org/publicdomain/zero/1.0/): [ArmChair_01](https://polyhaven.com/a/ArmChair_01), [Sofa_01](https://polyhaven.com/a/Sofa_01), [sofa_02](https://polyhaven.com/a/sofa_02), [Chandelier_01](https://polyhaven.com/a/Chandelier_01), [Chandelier_03](https://polyhaven.com/a/Chandelier_03), [fancy_picture_frame_01](https://polyhaven.com/a/fancy_picture_frame_01), [fancy_picture_frame_02](https://polyhaven.com/a/fancy_picture_frame_02), [marble_bust_01](https://polyhaven.com/a/marble_bust_01), [horse_statue_01](https://polyhaven.com/a/horse_statue_01), [vintage_grandfather_clock_01](https://polyhaven.com/a/vintage_grandfather_clock_01), [wooden_bookshelf_worn](https://polyhaven.com/a/wooden_bookshelf_worn), [book_encyclopedia_set_01](https://polyhaven.com/a/book_encyclopedia_set_01), [ClassicConsole_01](https://polyhaven.com/a/ClassicConsole_01), [metal_office_desk](https://polyhaven.com/a/metal_office_desk), [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01), [television_02](https://polyhaven.com/a/television_02), [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver), [brass_vase_01](https://polyhaven.com/a/brass_vase_01), [mantel_clock_01](https://polyhaven.com/a/mantel_clock_01), [vintage_cabinet_01](https://polyhaven.com/a/vintage_cabinet_01), [vintage_wooden_drawer_01](https://polyhaven.com/a/vintage_wooden_drawer_01), [CoffeeTable_01](https://polyhaven.com/a/CoffeeTable_01), [classic_laptop](https://polyhaven.com/a/classic_laptop).
+
+Wood, stone and cloth from [Poly Haven](https://polyhaven.com), CC0: [marble_01](https://polyhaven.com/a/marble_01), [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet), [dark_paneled_wood](https://polyhaven.com/a/dark_paneled_wood), [black_walnut_veneer_01](https://polyhaven.com/a/black_walnut_veneer_01), [cherry_veneer](https://polyhaven.com/a/cherry_veneer), [teak_veneer](https://polyhaven.com/a/teak_veneer), [white_plaster_02](https://polyhaven.com/a/white_plaster_02), [red_sandstone_wall](https://polyhaven.com/a/red_sandstone_wall), [velour_velvet](https://polyhaven.com/a/velour_velvet), [quatrefoil_jacquard_fabric](https://polyhaven.com/a/quatrefoil_jacquard_fabric), [floral_jacquard](https://polyhaven.com/a/floral_jacquard), [brown_leather](https://polyhaven.com/a/brown_leather), [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008).
+
 ## Ground pictures and skies
 
 From [Poly Haven](https://polyhaven.com), [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (free for any use): [leafy_grass](https://polyhaven.com/a/leafy_grass), [forest_ground_04](https://polyhaven.com/a/forest_ground_04), [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02), [coast_sand_01](https://polyhaven.com/a/coast_sand_01), [clean_asphalt](https://polyhaven.com/a/clean_asphalt), [concrete_pavers](https://polyhaven.com/a/concrete_pavers), [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001), [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky), [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky). Made smaller by `tools/build-textures.mjs`.

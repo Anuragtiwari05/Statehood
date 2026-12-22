@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { GOV, LAWS } from '../game/balance'
 import { BUILDS } from '../game/builds'
 import { COUNTRIES } from '../game/countries'
+import { knownArmy, nation } from '../game/nations'
 import { answer, letterOf } from '../game/demands'
 import { budgetLines, dateText, totalIncome, type Game } from '../game/game'
 import {
@@ -11,9 +12,14 @@ import {
 import { billName, billProblem, LAW_TEXT, objection, OPPOSITION, softTax, stateCities, support, unfair, vote, wanted, type Bill, type Result } from '../game/parliament'
 import { amount, Close, Coin, perDay } from './bits'
 import { Hall } from './Hall'
+import { useVotes } from './hallVotes'
 import { useGame, type Room } from './store'
+import { CountryName, HowYouRule, Vote } from './Vote'
+import { tensionWord, WarRoom, World } from './World'
 
-type Office = Exclude<Room, 'all'>
+const RoomView = lazy(() => import('../world/RoomView'))
+
+type Office = Exclude<Room, 'all' | 'world' | 'vote'>
 const OFFICES: Office[] = ['parliament', 'office', 'bank', 'finance', 'revenue', 'court', 'defence']
 const percent = (n: number) => `${(Math.round(n * 10) / 10).toFixed(n % 1 ? 1 : 0)}%`
 /** A bill that another room wants to bring. */
@@ -47,28 +53,64 @@ export function Government() {
   const room = useGame((s) => s.room)
   const style = useGame((s) => s.game.gov.style)
   const box = useRef<HTMLElement>(null)
+  const game = useGame((s) => s.game)
+  const [hidden, setHidden] = useState(false)
   useEffect(() => box.current?.focus({ preventScroll: true }), [room])
+  useEffect(() => setHidden(false), [room])
   if (!room) return null
   const { openRoom } = useGame.getState()
-  return (
-    <div className="rooms" onClick={(e) => e.target === e.currentTarget && openRoom(null)}>
-      <section ref={box} className="card room" role="dialog" aria-modal="true" aria-label={room === 'all' ? 'Government' : BUILDS[room].name} tabIndex={-1}>
-        <Close onClick={() => openRoom(null)} />
-        {room === 'all' ? (
+  if (room === 'world') return <World />
+  if (room === 'vote') return <Vote />
+  if (room === 'all') {
+    return (
+      <div className="rooms" onClick={(e) => e.target === e.currentTarget && openRoom(null)}>
+        <section ref={box} className="card room" role="dialog" aria-modal="true" aria-label="Government" tabIndex={-1}>
+          <Close onClick={() => openRoom(null)} />
           <h2>Government</h2>
-        ) : (
-          <header>
-            <img src={picture(room, style)} alt="" width="96" height="64" />
-            <h2>{BUILDS[room].name}</h2>
-          </header>
-        )}
-        <div className="inner" key={room}>
-          {room === 'all' ? <Offices /> : <Inside room={room} />}
+          <div className="inner">
+            <Offices />
+          </div>
+        </section>
+      </div>
+    )
+  }
+  return (
+    <div className={`rooms within${hidden ? ' bare' : ''}`}>
+      <Suspense fallback={<div className="room3d"><p className="building">Opening the door</p></div>}>
+        <RoomView key={room} room={room} style={style} facts={{ country: game.gov.name || 'Republic', lines: facts(game, room) }} />
+      </Suspense>
+      <section ref={box} className="card room" role="dialog" aria-modal="true" aria-label={BUILDS[room].name} tabIndex={-1}>
+        <Close onClick={() => openRoom(null)} />
+        <header>
+          <h2>{BUILDS[room].name}</h2>
+          <button className="look" aria-expanded={!hidden} onClick={() => setHidden(!hidden)}>
+            {hidden ? 'Show the papers' : 'Look around'}
+          </button>
+        </header>
+        <div className="inner" key={room} hidden={hidden}>
+          <Inside room={room} />
+          <button onClick={() => openRoom('all')}>All of the government</button>
         </div>
-        {room !== 'all' && <button onClick={() => openRoom('all')}>All of the government</button>}
       </section>
     </div>
   )
+}
+
+/** What hangs on the wall of a room. */
+function facts(game: Game, room: Office): string[] {
+  const { gov } = game
+  switch (room) {
+    case 'bank':
+      return [`Interest ${percent(gov.interest)}   Prices ${percent(gov.inflation)} a year`]
+    case 'revenue':
+      return [`Tax ${gov.tax}%`, `${perDay(totalIncome(game))} a day`]
+    case 'finance':
+      return budgetLines(game).slice(0, 4).map((l) => `${l.name}  ${perDay(l.amount)}`)
+    case 'defence':
+      return [`${amount(gov.soldiers)} soldiers`, dateText(game.day)]
+    default:
+      return []
+  }
 }
 
 function Inside({ room }: { room: Office }) {
@@ -102,6 +144,7 @@ function Offices() {
       <p className={protesting(game) ? 'problem' : ''}>
         {protesting(game) ? `People protest in the streets. ${game.gov.inflation > GOV.inflation.limit ? 'Prices rise too fast.' : 'They are too unhappy.'}` : `Happiness of the country: ${happy} of 100.`}
       </p>
+      {!game.gov.name && <CountryName />}
       {game.gov.demands.length > 0 && (
         <>
           <h3>Letters</h3>
@@ -201,6 +244,7 @@ function Letters() {
 function PMOffice() {
   const game = useGame((s) => s.game)
   const { promises, history } = game.gov
+  const { openRoom } = useGame.getState()
   return (
     <>
       <h3>Letters</h3>
@@ -221,6 +265,12 @@ function PMOffice() {
       ) : (
         <p className="hint">You have promised nothing.</p>
       )}
+      <HowYouRule
+        onBill={() => {
+          ready = newBill({ kind: 'rule' })
+          openRoom('parliament')
+        }}
+      />
       <h3>History book</h3>
       <ol className="history">
         {[...history].reverse().map((h, n) => (
@@ -275,6 +325,8 @@ function Parliament() {
     <>
       <Hall style={gov.style} own={gov.seats} />
       <Seats own={gov.seats} />
+      {gov.lost && <p className="problem">Your party lost the election. No bill passes until people vote again.</p>}
+      {gov.rule === 'dictator' && <p className="hint">You hold all the power. Every bill passes when you sign it.</p>}
       <h3>Bring a bill</h3>
       <ul className="bills">
         {wish && (
@@ -310,6 +362,15 @@ function Parliament() {
             </li>
           )
         })}
+        {gov.rule !== 'dictator' && (
+          <li>
+            <span>
+              <strong>{gov.rule === 'socialist' ? 'Back to the free market' : 'A socialist country'}</strong>
+              <span>{gov.rule === 'socialist' ? 'Factories earn more. Hospitals and schools get dearer.' : 'Hospitals and schools cost less. Factories earn less.'}</span>
+            </span>
+            <button onClick={() => setBill(newBill({ kind: 'rule' }))}>Debate</button>
+          </li>
+        )}
         {!wish && free.length > 0 && (
           <li>
             <span>
@@ -398,7 +459,7 @@ function Debate({ bill, onChange, onBack, onVote }: { bill: Bill; onChange: (b: 
           </button>
         )}
       </div>
-      <div className="expect">
+      {game.gov.rule !== 'dictator' && <div className="expect">
         <span className="row">
           <span>{yes > GOV.seats / 2 ? 'This will probably pass' : 'This will probably fail'}</span>
           <b>about {yes} say yes</b>
@@ -408,13 +469,13 @@ function Debate({ bill, onChange, onBack, onVote }: { bill: Bill; onChange: (b: 
           <s />
         </span>
         <small>You need {GOV.seats / 2 + 1} of {GOV.seats} votes. A lost vote makes people doubt you.</small>
-      </div>
+      </div>}
       {stopped && <p className="problem">The Supreme court will stop this. {stopped}</p>}
       {problem && <p className="problem todo">{problem}</p>}
       <div className="buttons">
         <button onClick={onBack}>Back</button>
         <button className="main" disabled={!!problem} onClick={onVote}>
-          Push the vote
+          {game.gov.rule === 'dictator' ? 'Sign it' : 'Push the vote'}
         </button>
       </div>
     </>
@@ -431,6 +492,8 @@ function Count({ result, name, onDone }: { result: Result; name: string; onDone:
     const t = setTimeout(() => setShown(shown + 2), 60)
     return () => clearTimeout(t)
   }, [shown])
+  useEffect(() => useVotes.setState({ votes: result.votes, shown, title: name }), [result, shown, name])
+  useEffect(() => () => useVotes.setState({ votes: null, shown: 0, title: '' }), [])
   const done = shown >= GOV.seats
   const yes = result.votes.slice(0, shown).filter(Boolean).length
   return (
@@ -690,13 +753,11 @@ function Court() {
   )
 }
 
-const mood = (t: number) => (t < 25 ? 'calm' : t < 45 ? 'watchful' : t < 65 ? 'angry' : 'close to war')
-
 function Defence() {
   const game = useGame((s) => s.game)
-  const { act } = useGame.getState()
+  const { act, openRoom } = useGame.getState()
   const { gov } = game
-  const armies = [gov.soldiers, ...GOV.army.power]
+  const armies = [gov.soldiers, ...[1, 2, 3, 4].map((n) => (nation(game, n).fallen === null ? knownArmy(game, n) : 0))]
   const most = Math.max(...armies)
   const base = game.cities.some((c) => c.placed.some((p) => p.kind === 'army'))
   return (
@@ -715,6 +776,7 @@ function Defence() {
           </li>
         ))}
       </ul>
+      <p className="hint">These are guesses of your spies. A visit shows the real number.</p>
       <p className="hint">{base ? 'Your army bases train more soldiers, up to their limit.' : 'Build an army base in one of your cities to train more soldiers. It is under Services.'}</p>
       <h3>At the borders</h3>
       <ul className="bars">
@@ -724,7 +786,7 @@ function Defence() {
               <span>
                 {COUNTRIES[k + 1].name} <small>{COUNTRIES[k + 1].leader}</small>
               </span>
-              <b>{mood(t)}</b>
+              <b>{nation(game, k + 1).fallen !== null ? 'your land' : nation(game, k + 1).war !== null ? 'war' : tensionWord(t)}</b>
             </span>
             <span className={`track ${t < 25 ? 'good' : t < 45 ? 'middle' : 'low'}`}>
               <i style={{ transform: `scaleX(${t / 100})` }} />
@@ -736,7 +798,9 @@ function Defence() {
         <input type="checkbox" checked={gov.guard} onChange={(e) => act((g) => setGuard(g, e.target.checked))} />
         Send soldiers to the border with {COUNTRIES[1].name}
       </label>
-      <p className="hint">Soldiers at the border make {COUNTRIES[1].leader} angrier. Wars and attack plans come later in the game.</p>
+      <p className="hint">Soldiers at the border make {COUNTRIES[1].leader} angrier.</p>
+      <WarRoom />
+      <button onClick={() => openRoom('world')}>Talk to the neighbours</button>
     </>
   )
 }

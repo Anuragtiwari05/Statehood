@@ -3,6 +3,7 @@ import { BUILDS, sizeOf, type Service } from './builds'
 import type { City, Game } from './game'
 import { happiness, hasOffice, push, remember, stateOfCity, statesOf, withGov, type LawId } from './gov'
 import { problems, stateOf } from './growth'
+import { changeRule } from './politics'
 import { clamp, hash } from './noise'
 
 export const OPPOSITION = 'Nawab Sikandar'
@@ -33,7 +34,7 @@ export const LAW_TEXT: Record<LawId, { name: string; about: string }> = {
 
 /** What the player brings to parliament. */
 export interface Bill {
-  kind: 'law' | 'end' | 'tax' | 'state'
+  kind: 'law' | 'end' | 'tax' | 'state' | 'rule'
   law?: LawId
   /** The new tax in percent. */
   tax?: number
@@ -51,6 +52,7 @@ export const softTax = (game: Game, b: Bill) => (b.soft ? Math.round(game.gov.ta
 export function billName(game: Game, b: Bill) {
   if (b.kind === 'tax') return `Tax of ${softTax(game, b)}%`
   if (b.kind === 'state') return `New state: ${b.name || 'no name yet'}`
+  if (b.kind === 'rule') return game.gov.rule === 'socialist' ? 'Back to the free market' : 'A socialist country'
   return b.kind === 'end' ? `End the law: ${LAW_TEXT[b.law!].name}` : LAW_TEXT[b.law!].name
 }
 
@@ -58,6 +60,7 @@ export function billName(game: Game, b: Bill) {
 export function popular(game: Game, b: Bill) {
   if (b.kind === 'tax') return clamp((game.gov.tax - b.tax!) * 0.15, -1, 1)
   if (b.kind === 'state') return -0.15
+  if (b.kind === 'rule') return game.gov.rule === 'socialist' ? 0 : 0.12
   return LAWS[b.law!].popular * (b.kind === 'end' ? -1 : 1)
 }
 
@@ -73,6 +76,7 @@ export function objection(game: Game, b: Bill) {
   const { gov } = game
   if (b.kind === 'state') return 'If one city gets its own state, every city will want one. Who pays for all these offices?'
   if (b.kind === 'tax') return gov.inflation > 6 ? 'Prices go up every month, and now you want more tax as well?' : game.money > 50_000 ? 'The country has plenty of money. Why do you need more from the people?' : 'You ask people to pay more. First show us what they got for the last tax.'
+  if (b.kind === 'rule') return gov.rule === 'socialist' ? 'And who pays for the hospital when a poor family is sick?' : 'The state will own every factory, and they will all lose money. Is that your plan?'
   if (b.kind === 'end') return 'People got used to this law. Many of them will be angry.'
   const law = LAWS[b.law!] as LawNumbers
   if (law.unfair) return 'This is not a law, this is stealing from our own people. We will fight it.'
@@ -143,6 +147,7 @@ export function votes(game: Game, b: Bill): boolean[] {
 
 export function billProblem(game: Game, b: Bill) {
   if (!hasOffice(game, 'parliament')) return 'Build a parliament in your capital first.'
+  if (game.gov.lost) return 'Your party has no majority. No bill passes until people vote again.'
   if (b.kind === 'state') {
     if (!b.name?.trim()) return 'Give the new state a name.'
     if (statesOf(game.gov).some((s) => s.name.toLowerCase() === b.name!.trim().toLowerCase())) return 'There is a state with this name already.'
@@ -163,6 +168,8 @@ export interface Result {
 /** The vote, and everything that follows from it. */
 export function vote(game: Game, b: Bill): Result | null {
   if (billProblem(game, b)) return null
+  // A dictator only signs.
+  if (game.gov.rule === 'dictator') return { game: remember(enact(game, b), `You signed: ${billName(game, b)}. Nobody was asked.`), votes: Array(GOV.seats).fill(true), yes: GOV.seats, passed: true, blocked: '' }
   const list = votes(game, b)
   const yes = list.filter(Boolean).length
   const passed = yes > GOV.seats / 2
@@ -188,6 +195,7 @@ function enact(game: Game, b: Bill): Game {
   const { gov } = game
   if (b.kind === 'tax') return withGov(game, { tax: clamp(softTax(game, b), GOV.tax.least, GOV.tax.most) })
   if (b.kind === 'law') return withGov(game, { laws: [...gov.laws.filter((l) => l.id !== b.law), { id: b.law!, soft: b.soft, since: Math.floor(game.day) }] })
+  if (b.kind === 'rule') return changeRule(game, gov.rule === 'socialist' ? 'democracy' : 'socialist')
   if (b.kind === 'end') return withGov(game, { laws: gov.laws.filter((l) => l.id !== b.law) })
   const city = game.cities.find((c) => c.id === b.city)
   if (!city) return game
@@ -209,7 +217,7 @@ export function checkPromises(game: Game): Game {
     const state = p.city ? stateOfCity(now.gov, now.cities.find((c) => c.id === p.city)!) : undefined
     now = done
       ? remember(push(now, { what: 'mood', points: DEMANDS.yes, until: game.day + DEMANDS.moodDays, state }), `You kept your promise: ${p.text}.`, true)
-      : remember(withGov(push(now, { what: 'mood', points: DEMANDS.no * 1.4, until: game.day + DEMANDS.moodDays * 1.5, state }), { seats: Math.max(GOV.leastOwn, now.gov.seats - DEMANDS.lostSeats) }), `You broke your promise: ${p.text}. Your party lost ${DEMANDS.lostSeats} seats.`, false)
+      : remember(withGov(push(now, { what: 'mood', points: DEMANDS.no * 1.4, until: game.day + DEMANDS.moodDays * 1.5, state }), { seats: Math.max(GOV.leastOwn, now.gov.seats - DEMANDS.lostSeats), broken: now.gov.broken + 1 }), `You broke your promise: ${p.text}. Your party lost ${DEMANDS.lostSeats} seats.`, false)
   }
   return now
 }

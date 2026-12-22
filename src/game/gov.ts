@@ -1,12 +1,14 @@
-import { GOV, LAWS, MONEY, TIME, WEAR, WORKS, type LawNumbers } from './balance'
+import { GOV, LAWS, MONEY, POLITICS, RULES, TIME, WEAR, WORKS, type LawNumbers } from './balance'
 import { effects, isKind, isService, numbers, serviceCost, sizeOf } from './builds'
 import { regionAt, STATES, type Region } from './countries'
 import type { City, Game, Placed } from './game'
 import { scores } from './growth'
+import { tensionGoal, worldLines, type Rule } from './nations'
 import { clamp } from './noise'
 import { railwayMoney } from './railway'
 import type { Demand } from './demands'
 import type { Promised } from './parliament'
+import type { Election, Outcome } from './politics'
 import { PLAIN, type Rules } from './rules'
 import { supply, workCost, workUpkeep, type Supply } from './works'
 
@@ -79,6 +81,21 @@ export interface Gov {
   guard: boolean
   /** Tension with each neighbour, 0 to 100. */
   tension: number[]
+  /** Name of the country. */
+  name: string
+  rule: Rule
+  election: Election | null
+  /** The last vote, until the player has seen it. */
+  outcome: Outcome | null
+  nextElection: number
+  /** Promises broken since the last election. */
+  broken: number
+  /** The party has no majority. No bill can pass until the next vote. */
+  lost: boolean
+  /** Days of anger under a dictator. */
+  anger: number
+  /** The day when people took the parliament, until the player has seen it. */
+  revolt: number | null
 }
 
 export const newGov = (): Gov => ({
@@ -106,6 +123,15 @@ export const newGov = (): Gov => ({
   soldiers: GOV.army.start,
   guard: false,
   tension: [...GOV.army.tension],
+  name: '',
+  rule: 'democracy',
+  election: null,
+  outcome: null,
+  nextElection: POLITICS.every,
+  broken: 0,
+  lost: false,
+  anger: 0,
+  revolt: null,
 })
 
 export const yearOf = (day: number) => Math.floor(day / TIME.daysPerYear)
@@ -164,9 +190,9 @@ export function rulesOf(game: Pick<Game, 'gov' | 'cities' | 'villages' | 'works'
       (gov.tax / GOV.tax.normal) *
       (1 + (GOV.interest.normal - gov.interest) * GOV.interest.business) *
       (0.9 + happiness(game) / 500) *
-      (1 + lawSum(gov, 'tax') + (b('education') ?? 0) * GOV.budget.tax) *
+      (1 + lawSum(gov, 'tax') + RULES[gov.rule].tax + (b('education') ?? 0) * GOV.budget.tax) *
       (protest ? 1 - GOV.protest.work : 1),
-    goods: goodsShare(supply(game).share) * (1 + lawSum(gov, 'goods')),
+    goods: goodsShare(supply(game).share) * (1 + lawSum(gov, 'goods') + RULES[gov.rule].goods),
     costs: 1 + Math.max(0, gov.inflation - GOV.inflation.normal) * GOV.inflation.costs,
     homes: Math.max(0.2, 1 + (GOV.interest.normal - gov.interest) * GOV.interest.homes + lawSum(gov, 'homes')),
     living: budget('health', GOV.budget.living) + lawSum(gov, 'living') + pushed(gov, day, 'living', (p) => p.city === undefined),
@@ -227,17 +253,24 @@ export function moneyLines(game: Game, land: (radius: number) => number): Line[]
     { id: 'rail', name: 'Train tickets and freight', amount: rail.in },
     { id: 'food', name: 'Food sold abroad', amount: trade.sold },
     { id: 'raw', name: 'Coal, iron and oil sold', amount: trade.raw },
+    ...worldLines(game),
     { id: 'cities', name: 'Cities and their services', amount: -sum.cities },
     { id: 'railcost', name: 'Railway repairs', amount: -rail.out },
     { id: 'works', name: 'Farms and mines', amount: -game.works.reduce((n, w) => n + workUpkeep(w), 0) },
     { id: 'buyfood', name: 'Food bought abroad', amount: -trade.bought },
     { id: 'laws', name: 'Laws', amount: -people * lawSum(gov, 'person') },
     { id: 'budget', name: 'Yearly budget', amount: gov.budget ? -earned * GOV.budget.share : 0 },
-    { id: 'army', name: 'Army', amount: -Math.max(0, gov.soldiers - GOV.army.start) * GOV.army.cost },
+    { id: 'army', name: 'Army', amount: -Math.max(0, gov.soldiers - GOV.army.start) * GOV.army.cost * RULES[gov.rule].army },
     { id: 'loan', name: 'Interest on the loan', amount: (-gov.loan * (gov.interest + GOV.loan.extra)) / 100 / TIME.daysPerYear },
   ]
   return lines.filter((l) => Math.abs(l.amount) > 0.0001)
 }
+
+/** Money that the country earns in one day, before it spends any. */
+export const totalMoney = (game: Game) => moneyLines(game, () => 0).reduce((sum, l) => sum + Math.max(0, l.amount), 0)
+
+/** In a socialist country the state pays a part of hospitals and schools. */
+export const statePart = (game: Pick<Game, 'gov'>, kind: string) => (kind === 'hospital' || kind === 'school' ? RULES[game.gov.rule].services : 1)
 
 function tradeOf(s: Supply) {
   const over = Math.max(0, s.food - s.eat)
@@ -265,7 +298,7 @@ export function govDay(game: Game): Game {
   // Happiness in each state follows life in its cities.
   const life = scores(cities)
   const everywhere =
-    (GOV.tax.normal - gov.tax) * GOV.tax.mood - Math.max(0, gov.inflation - I.normal - 1) * I.mood + lawSum(gov, 'mood') + (gov.budget ? GOV.budget.mood : 0) + pushed(gov, day, 'mood', (p) => p.state === undefined && p.city === undefined)
+    (GOV.tax.normal - gov.tax) * GOV.tax.mood - Math.max(0, gov.inflation - I.normal - 1) * I.mood + lawSum(gov, 'mood') + RULES[gov.rule].mood + (gov.budget ? GOV.budget.mood : 0) + pushed(gov, day, 'mood', (p) => p.state === undefined && p.city === undefined)
   const moods = gov.moods.map((mood, n) => {
     let [sum, people] = [0, 0]
     cities.forEach((c, i) => {
@@ -281,7 +314,7 @@ export function govDay(game: Game): Game {
   const bases = cities.reduce((n, c) => n + c.placed.filter((p) => p.kind === 'army').length, 0)
   const most = A.start + bases * A.perBase * (gov.budget ? gov.budget.army / GOV.budget.even : 1) * (1 + lawSum(gov, 'army'))
   const soldiers = gov.soldiers + clamp(most - gov.soldiers, -A.perBase / A.days, (bases * A.perBase) / A.days)
-  const tension = gov.tension.map((t, n) => t + (clamp(A.tension[n] + (n === 0 && gov.guard ? A.guard : 0) + lawSum(gov, 'army') * 10, 0, 100) - t) * A.drift)
+  const tension = gov.tension.map((t, n) => t + (clamp(tensionGoal(game, n + 1) + lawSum(gov, 'army') * 10, 0, 100) - t) * A.drift)
 
   const pushes = gov.pushes.some((p) => p.until <= day) ? gov.pushes.filter((p) => p.until > day) : gov.pushes
   // Workers learn at school, a little every day.

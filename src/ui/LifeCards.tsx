@@ -2,7 +2,7 @@ import { SCORE, SERVICE } from '../game/balance'
 import { biggerCost, BUILDS, isService, numbers, SERVICES, sizeOf, type Service } from '../game/builds'
 import { letterOf } from '../game/demands'
 import { gain, type City } from '../game/game'
-import { budgetDue } from '../game/gov'
+import { budgetDue, statePart } from '../game/gov'
 import { net, PARTS, problems, soonFull, today, type CityState, type Part } from '../game/growth'
 import { weatherAt } from '../game/weather'
 import { people } from '../map/draw'
@@ -136,7 +136,8 @@ export function CityServices({ city }: { city: City }) {
     <ul className="services">
       {SERVICES.map((kind) => {
         const built = city.placed.find((p) => p.kind === kind)
-        const cost = built ? biggerCost(built) : numbers(kind).cost
+        const list = built ? biggerCost(built) : numbers(kind).cost
+        const cost = list === null ? null : Math.round(list * statePart(game, kind))
         const next = built ? sizeOf(built) + 1 : 1
         const better = cost === null ? null : gain(game, city, kind, next)
         const low = state.met[kind] < 1

@@ -32,6 +32,8 @@ export interface Atlas {
   landPaint: HTMLCanvasElement
   /** Sorted from north to south, so nearer ones cover farther ones. */
   glyphs: Glyph[]
+  /** Paint the land again, with captured countries in the colours of the player. */
+  capture: (fallen: number[]) => void
 }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
@@ -74,7 +76,7 @@ function paintSea(coast: Grid) {
   })
 }
 
-function paintLand(coast: Grid, height: Grid, inside: Grid[]) {
+function paintLand(coast: Grid, height: Grid, inside: Grid[], fallen: number[] = []) {
   const [low, mid, high, peak] = [INK.low, INK.mid, INK.high, INK.peak].map(rgb)
   const wash = WASH.map(rgb)
   const edge = EDGE.map(rgb)
@@ -94,6 +96,7 @@ function paintLand(coast: Grid, height: Grid, inside: Grid[]) {
         owner = n
       }
     }
+    if (fallen.includes(owner)) owner = 0
     tint(c, mid, smoothstep(0.75, 1.5, h + sample(cloud, x, z) * 0.9))
     if (h > 1.5) tint(c, high, smoothstep(1.5, 3, h))
     if (h > 3.2) tint(c, peak, smoothstep(3.2, 5.5, h))
@@ -180,7 +183,7 @@ export function buildAtlas(): Atlas {
   const abroad = toPath(homeLines)
   abroad.rect(-H, -H, 2 * H, 2 * H)
 
-  return {
+  const atlas: Atlas = {
     abroad,
     land: toPath(contour(coast)),
     waterlines: [[-1, 0.5], [-2.1, 0.32], [-3.5, 0.2], [-5.2, 0.12]].map(([level, alpha]) => ({ path: toPath(contour(coast, level)), alpha })),
@@ -206,5 +209,9 @@ export function buildAtlas(): Atlas {
     seaPaint: paintSea(coast),
     landPaint: paintLand(coast, height, inside),
     glyphs: placeGlyphs(coast, height),
+    capture: (fallen) => {
+      atlas.landPaint = paintLand(coast, height, inside, fallen)
+    },
   }
+  return atlas
 }

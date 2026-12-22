@@ -1,7 +1,8 @@
-import { PEOPLE, SERVICE } from './balance'
+import { PEOPLE, POLITICS, SERVICE } from './balance'
 import { SERVICES } from './builds'
 import { SAVE_VERSION, totalPopulation, type City, type Game } from './game'
-import { newGov } from './gov'
+import { newGov, type Gov } from './gov'
+import { newWorld } from './nations'
 
 export interface SaveFile {
   game: Game
@@ -34,6 +35,13 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
 export const writeSave = (game: Game, savedAt = Date.now()) => run('readwrite', (s) => s.put({ game, savedAt } satisfies SaveFile, 'main'))
 export const deleteSave = () => run('readwrite', (s) => s.delete('main'))
 
+/** The country as it was on the day before a war. */
+export const writePeace = (game: Game) => run('readwrite', (s) => s.put(game, 'peace'))
+export const readPeace = async () => {
+  const game = await run<Game | undefined>('readonly', (s) => s.get('peace'))
+  return game?.version === SAVE_VERSION ? upgrade(game) : null
+}
+
 /** The last save, or null when there is none that this version of the game can read. */
 export async function readSave(): Promise<SaveFile | null> {
   const file = await run<SaveFile | undefined>('readonly', (s) => s.get('main'))
@@ -43,7 +51,9 @@ export async function readSave(): Promise<SaveFile | null> {
 
 /** Saves from before the city score get everything that the new rules need. */
 export function upgrade(old: Game): Game {
-  const game = { ...old, railways: old.railways ?? [], works: old.works ?? [], gov: old.gov ?? pastOf(old) }
+  // Governments from before the elections get their first one in a year at the earliest.
+  const gov = { ...newGov(), nextElection: Math.max(POLITICS.every, Math.floor(old.day) + 360), ...((old.gov ?? pastOf(old)) as Partial<Gov>) }
+  const game = { ...old, railways: old.railways ?? [], works: old.works ?? [], gov, world: old.world ?? newWorld() }
   if (game.villages !== undefined) return game
   return {
     ...game,

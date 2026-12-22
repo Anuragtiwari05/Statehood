@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { SERVICE, WEAR } from '../game/balance'
 import { biggerCost, BUILDS, isBridge, isService, KINDS, numbers, sizeOf, whyNot, type Group, type Kind } from '../game/builds'
-import { repairBuilding, repairCost } from '../game/gov'
+import { repairBuilding, repairCost, statePart } from '../game/gov'
 import { gain, refund, whyKeep, type City, type Placed } from '../game/game'
 import { amount, Close, Coin, perDay } from '../ui/bits'
 import { useGame, type Room } from '../ui/store'
@@ -53,7 +53,8 @@ export function BuildMenu({ id, onPick, onShow, onClose }: { id: number; onPick:
         <ul>
           {KINDS.filter((k) => BUILDS[k].group === group).map((kind) => {
             const { name, about } = BUILDS[kind]
-            const { cost, perMetre } = numbers(kind)
+            const { cost: list, perMetre } = numbers(kind)
+            const cost = Math.round(list * statePart(useGame.getState().game, kind))
             const built = isService(kind) && city.placed.find((p) => p.kind === kind)
             const stands = built && !built.waiting ? built : null
             const why = stands ? '' : (built ? 'Built. It finds its place next time you come in.' : whyNot(kind, city)) || (cost > money ? `You need ${amount(cost - money)} more money.` : '')
@@ -103,7 +104,8 @@ export function PlacingCard({ kind, preview, onTurn, onCancel, onBuild }: Placin
   const { name } = BUILDS[kind]
   const check = preview?.check
   const placed = preview?.placed
-  const poor = check?.ok && check.cost > money ? `You need ${amount(check.cost - money)} more money.` : ''
+  const cost = check ? Math.round(check.cost * statePart(useGame.getState().game, kind)) : 0
+  const poor = check?.ok && cost > money ? `You need ${amount(cost - money)} more money.` : ''
   const step = kind === 'airport' ? Math.PI / 8 : Math.PI / 2
   const turns = !!placed && !isBridge(kind) && kind !== 'rail_bridge' && kind !== 'station' && kind !== 'port'
   const how = kind === 'rail_bridge' ? 'This is where your railway meets the river.' : isBridge(kind) ? 'Tap a yellow place on the river, or drag the bridge there.' : kind === 'rail' ? 'Tap or drag to choose another line.' : 'Tap a place or drag the building.'
@@ -113,7 +115,7 @@ export function PlacingCard({ kind, preview, onTurn, onCancel, onBuild }: Placin
         {name}
         {check && placed && (
           <small>
-            <Coin /> {amount(check.cost)}
+            <Coin /> {amount(cost)}
           </small>
         )}
       </h2>
@@ -162,7 +164,8 @@ export function BuiltCard({ id, placed: tapped, onClose }: { id: number; placed:
   const without = { ...city, placed: city.placed.filter((p) => p !== placed) }
   const why = whyKeep(city, placed, railways)
   const { act, openRoom, enlarge } = useGame.getState()
-  const bigger = biggerCost(placed)
+  const list = biggerCost(placed)
+  const bigger = list === null ? null : Math.round(list * statePart(useGame.getState().game, kind))
   const repair = repairCost(placed)
   const worn = placed.worn ?? 0
   return (

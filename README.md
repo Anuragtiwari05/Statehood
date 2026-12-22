@@ -2,7 +2,7 @@
 
 A country-building strategy game for the browser, on phone and laptop. The full design is in [PLAN.md](PLAN.md).
 
-**Now done: map, cities, railways, buildings, government and people's demands (sections 1 to 8 of the plan).** On the drawn map you choose land, name a city and press **Enter**. Inside, roads, houses, offices, towers, parks and traffic grow by themselves with the population. You can look around, change the time of day, and buy more land when a city is full.
+**Now done: map, cities, railways, buildings, government, people's demands, elections, neighbours and war (sections 1 to 11 of the plan).** On the drawn map you choose land, name a city and press **Enter**. Inside, roads, houses, offices, towers, parks and traffic grow by themselves with the population. You can look around, change the time of day, and buy more land when a city is full.
 
 Press **Build** in a city to place a power station, waterworks, hospital, school, army base, railway line, station, airport, port or bridge, and in the capital also parliament, central bank and five other government buildings. The preview is green where it may stand and red where it may not. Tap a finished building to see what it does or to remove it.
 
@@ -12,7 +12,11 @@ Every city has a **score** from 0 to 100. People move to better places, so a goo
 
 Tap empty land on the map to build a **farm**, or a marked place to dig for coal, iron or oil. Buildings wear out and need **repairs**.
 
-The **Government** button at the top opens the letters from your people and the seven government buildings: vote on bills in Parliament, set the interest rate, the tax and the yearly budget, and read the history book.
+The **Government** button at the top opens the letters from your people and the seven government buildings: vote on bills in Parliament, set the interest rate, the tax and the yearly budget, and read the history book. Each building has a real 3D room inside: press **Look around**.
+
+Every four years there is an **election**. Give speeches, make promises, and keep them. In the PM's office you name your country and choose how you govern.
+
+The **World** button opens your four neighbours: call them, visit them, trade, borrow, and answer what they do. If it comes to **war**, tap one of your armies on the map and then a target.
 
 To see 20 years with five cities in numbers: set `SHOW=1` and run `npx vitest run src/game/growth.test.ts`.
 
@@ -33,6 +37,6 @@ Open the `Local` address on this computer. On a phone on the same Wi-Fi, open on
 - `src/game/` rules in plain TypeScript, with every number in `balance.ts`
 - `src/map/` the drawn 2D country map
 - `src/ui/` menus and buttons
-- `src/world/` the 3D city, loaded only after Enter and cleared when you leave
+- `src/world/` the 3D city and the rooms, loaded only when you go in and cleared when you leave
 - `public/` 3D models, ground pictures and skies, listed in [CREDITS.md](CREDITS.md)
 - `tools/` scripts that make those files small, the list of chosen models, and `make-thumbs.mjs` for the pictures in the build menu

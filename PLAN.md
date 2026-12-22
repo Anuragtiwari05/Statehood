@@ -239,7 +239,22 @@ The player builds these in the capital, where they stand as 3D landmarks. Tap on
 | **Revenue office** | Set taxes, see where money comes from |
 | **Finance ministry** | Budget day |
 | **Supreme court** | Can block an unfair bill |
-| **Defence HQ** | Army, border tension. Attack plans come with the war part |
+| **Defence HQ** | Army, border tension. See section 11 for the armies |
+
+### Inside
+Every building has a real 3D room behind its papers. **Look around** hides the papers. The clock stops inside.
+
+| Room | Looks like |
+|---|---|
+| Parliament, American | The House in Washington: half circle of seats, marble and dark wood |
+| Parliament, Indian | The old Lok Sabha: horseshoe of green benches, teak, stone lattice windows |
+| Parliament, British | The House of Commons: green benches face to face |
+| PM's office | The Oval Office |
+| Central bank, revenue office, finance ministry | A bank hall with a vault, a counter hall, a meeting room with a long table |
+| Supreme court | Red curtain, white columns and the long bench of the judges |
+| Defence HQ | A war room with the real map of the game on the wall and the table |
+
+In a vote the seats light up green or red, one after the other.
 
 ### Central bank rules
 - **Low interest:** business and cities grow faster, but prices rise.
@@ -296,6 +311,8 @@ They come as letters: at most one a month, at most 3 open, and only while somebo
 | Socialist | Cheap hospitals and schools | Business earns less |
 | Dictatorship | Bills pass instantly, cheap army | People can revolt |
 
+**Built so far:** democracy and socialist change with a bill. Power can be taken at any time: it makes people unhappy for a year, and three leaders trust the player less. A dictator signs bills alone and has no elections. When happiness stays below 34 for 60 days, people take the parliament: democracy again, 34 seats, and a fifth of the money is gone. A new country chooses its name, type and parliament at the start.
+
 ### Bills
 1. Choose a bill, such as raising tax, making a new state or growing the army.
 2. The opposition objects, for reasons that fit the situation.
@@ -312,6 +329,8 @@ Once a game year, split the money between army, health, education and railways. 
 
 ### Elections
 Every 4 game years. Give speeches and make promises. The game stores every promise. Broken promises cost votes next time.
+
+**Built so far:** 30 days of speeches, 5 in all. In each state the player says what was done, or promises something that this state really needs. Seats go to the states by people. 51 seats win. With 40 to 50 a small party offers help and wants one promise. With less, no bill passes until people vote again after 90 days. Elections never happen while the player is away.
 
 ---
 
@@ -336,6 +355,10 @@ Each one is caused by something in the game and needs a decision.
 
 Attacking over a small insult makes other countries stop trading. Ignoring everything makes the player's own people think they are weak.
 
+**Built so far:** all of this, under the **World** button. Also news about the disputed port, a letter that Madam Zeyra hid, a loan that is due, a demand before a war, and peace offers. At most 2 wait at once, about one each 40 days, and each waits 25 days. The leaders have drawn faces and their own way of talking. The council has 15 votes and meets every 150 days.
+
+**The disputed port** is Bandar-e-Noor, where the gulf begins, at the border with Gulzameen. It brings money each day. The player can buy it from the Queen, win a vote for it, or ask for it after a war. Prices abroad grow with the people in the player's cities.
+
 ---
 
 ## 11. War
@@ -355,6 +378,8 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 
 - **Peace talks:** take land, money or a promise.
 - **Captured land isn't free:** people there may rebel until treated well.
+
+**Built so far:** all of this, on the map. New armies need free soldiers, up to 4 armies of 6,000. The rest guard the cities. Armies walk faster with a railway and fight better at home. Planes need an airport and an army base. Broken places are repaired after 60 days. Allies send an army. When the player's country falls, the game can go back to the day before the war.
 
 ---
 
@@ -434,15 +459,15 @@ States, moods, chief ministers, demands, new state borders. *Done except chief m
 **Done when:** the player has to say no to someone and feels it.
 
 ### Stage 3: Politics
-Government types, three parliament designs, government buildings, bills, central bank, budget day, elections. *Done except government types, elections and the outside of the Indian parliament.*
+Government types, three parliament designs, government buildings, bills, central bank, budget day, elections. *Done except the outside of the Indian parliament.*
 **Done when:** a bill can fail and the player wants to try again.
 
 ### Stage 4: Neighbours
-Leaders, calls, visits, trade, notifications, tension meter, shared river, disputed port, world council, sanctions.
+Leaders, calls, visits, trade, notifications, tension meter, shared river, disputed port, world council, sanctions. *Done except the shared river.*
 **Done when:** the player trusts one leader and dislikes another.
 
 ### Stage 5: War
-Armies, HP, targets, peace talks, captured land.
+Armies, HP, targets, peace talks, captured land. *Done.*
 **Done when:** war is exciting but costs enough that peace is tempting.
 
 ### Stage 6: Big finish

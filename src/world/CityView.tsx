@@ -103,6 +103,7 @@ export default function CityView({ id }: { id: number }) {
     }, 30)
     const off = useGame.subscribe((s) => {
       const city = s.game.cities.find((c) => c.id === id)
+      if (w) w.paused = s.room !== null && s.room !== 'all'
       if (city && w) {
         w.look = s.game.gov.style
         w.update(city)

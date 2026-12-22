@@ -2,9 +2,12 @@ import { cityCapacity } from './area'
 import { CITY, DEMANDS, GOV, PEOPLE, SERVICE } from './balance'
 import { BUILDS, serviceCost, SERVICES, sizeOf, type Service } from './builds'
 import { expandCity, expandCost, checkExpand, makeBigger, orderService, type City, type Game } from './game'
-import { cityRepairs, hasOffice, landPrice, push, remember, repairCity, stateOfCity, statesOf, withGov, wornShare } from './gov'
+import { cityRepairs, hasOffice, landPrice, push, remember, repairCity, statePart, stateOfCity, statesOf, withGov, wornShare } from './gov'
 import { stateOf, today } from './growth'
 import { checkPromises } from './parliament'
+import { politicsDay } from './politics'
+import { warDay } from './war'
+import { worldDay } from './world'
 
 /** A letter to the player. Each one comes from something that is really wrong. */
 export interface Demand {
@@ -44,7 +47,7 @@ export function enough(game: Game, city: City, kind: Service) {
   const from = built ? sizeOf(built) : 0
   let [size, cost] = [from, 0]
   while (size < SERVICE.serves.length && (size === from || SERVICE.serves[size - 1] < need)) cost += serviceCost(kind, ++size)
-  return { from, size, cost }
+  return { from, size, cost: Math.round(cost * statePart(game, kind)) }
 }
 
 export function letterOf(game: Game, d: Demand): Letter {
@@ -178,7 +181,8 @@ export function answer(game: Game, id: number, yes: boolean): Game | null {
 /** Letters come and go once a day, only while the player is here. */
 export function listen(game: Game): Game {
   if (!game.cities.length) return game
-  let now = checkPromises(game)
+  // Elections, neighbours and wars only move while somebody plays.
+  let now = warDay(worldDay(politicsDay(checkPromises(game))))
   if (now.gov.wish !== null && !now.gov.promises.some((p) => p.kind === 'state' && p.city === now.gov.wish)) now = withGov(now, { wish: null })
   for (const d of now.gov.demands) {
     if (!real(now, d)) {

@@ -169,7 +169,7 @@ export const GOV = {
   mood: { base: 52, score: 0.5, village: 48, drift: 0.04 },
   /** People protest below this happiness. Protests take transport points and work. */
   protest: { happy: 25, transport: 15, work: 0.08 },
-  army: { start: 1000, perBase: 6000, days: 240, cost: 0.03, power: [40_000, 12_000, 9_000, 18_000], tension: [45, 15, 8, 30], guard: 16, drift: 0.02 },
+  army: { start: 1000, perBase: 6000, days: 240, cost: 0.03, power: [40_000, 12_000, 9_000, 18_000], tension: [45, 15, 8, 30], drift: 0.02 },
   /** Members of parliament, and how many are in the player's party at the start. */
   seats: 100,
   own: 54,
@@ -398,4 +398,89 @@ export const PLACING = {
   /** Largest difference in height on the ground of a building, and of an airport. */
   steepest: 7,
   steepestAirport: 15,
+}
+
+/** The three ways to rule. services: price of hospitals and schools. army: price of soldiers. */
+export const RULES = {
+  democracy: { mood: 4, tax: 0.05, goods: 0, services: 1, army: 1 },
+  socialist: { mood: 2, tax: 0, goods: -0.15, services: 0.7, army: 1 },
+  dictator: { mood: -9, tax: -0.03, goods: 0.05, services: 1, army: 0.55 },
+}
+export const POLITICS = {
+  /** Days between two elections, days of speeches before one, and days until people vote again after a lost one. */
+  every: 1440,
+  campaign: 30,
+  again: 90,
+  speeches: 5,
+  /** Share of the votes in a state: at a happiness of 50, for each point more, and what a speech and a broken promise change. */
+  share: 0.5,
+  mood: 0.009,
+  speech: 0.05,
+  promise: 0.075,
+  record: 0.0025,
+  broken: 0.035,
+  least: 0.15,
+  most: 0.85,
+  win: 51,
+  coalition: 40,
+  helpers: 14,
+  /** Below this happiness anger grows under a dictator. After this many days people take the parliament. */
+  revolt: { happy: 34, days: 60, money: 0.2, seats: 34 },
+  seize: { mood: -16, days: 360, trust: 14 },
+}
+
+/** In the order of COUNTRIES, without the player's. */
+export const WORLD = {
+  trust: [30, 55, 60, 50],
+  /** Prices of this section are for a country with this many people in its cities. They grow with it. */
+  people: 30_000,
+  /** How much money each country moves, compared with the others. */
+  rich: [0.6, 1.4, 0.7, 1],
+  /** The bigger army of each neighbour grows by this share in a year. */
+  growth: 0.02,
+  trade: { person: 0.0021, most: 900, trust: 34, up: 6 },
+  loan: { days: 360, share: 40, least: 4000, trust: 48, more: 1.1 },
+  ally: { trust: 68, tension: 30 },
+  gift: 4000,
+  help: 5000,
+  /** Days before the same talk works again with one leader. */
+  again: 20,
+  visit: { days: 8, cost: 2500, trust: 13, tension: -9 },
+  /** Tension goes to a level of its own: these are its parts. */
+  tension: { trust: 0.45, trade: -8, ally: -22, sanction: 14, port: 14, war: 95, guard: 16 },
+  /** War is only likely above this tension. */
+  danger: 80,
+  guards: 1500,
+  events: { every: 40, wait: 25, most: 2, weak: 4 },
+  council: { every: 150, yes: 0.5 },
+  /** Money in one day from the disputed port. */
+  port: { x: 24.2, z: 7.6, name: 'Bandar-e-Noor', money: 260, price: 45_000 },
+  respect: 55,
+  truce: 540,
+}
+
+export const WAR = {
+  /** Map units in one day. */
+  speed: 1.7,
+  rail: 1.35,
+  /** Share of the other army that falls in one day of fighting. */
+  fight: 0.07,
+  near: 1.5,
+  /** An army runs away below this share of its full size. */
+  broken: 0.16,
+  /** On own ground soldiers fight better. */
+  home: 1.25,
+  army: { men: 6000, most: 4, least: 400, heal: 0.03 },
+  /** Damage of a full army to a guarded place in one day, in percent. */
+  siege: 8,
+  guards: { capital: 0.4, base: 0.12, airport: 0.09, port: 0.09, railway: 0.05 },
+  /** What a country loses when one of these falls. */
+  hp: { capital: 58, base: 12, airport: 10, port: 11, railway: 8, army: 7 },
+  repair: 60,
+  heal: { peace: 0.14, war: 0.03 },
+  planes: { cost: 900, days: 9, damage: 26, reach: 62 },
+  looted: 0.18,
+  /** Money that a beaten country can pay. */
+  pay: [18_000, 46_000, 16_000, 30_000],
+  land: { calm: 24, tax: 0.011, rebel: 8, help: { cost: 6000, calm: 16 }, home: 0.6 },
 }

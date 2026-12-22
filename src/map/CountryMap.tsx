@@ -4,7 +4,9 @@ import { statesOf } from '../game/gov'
 import { DEPOSITS } from '../game/works'
 import { checkRoute, lineBetween, hasStation } from '../game/railway'
 import { useGame } from '../ui/store'
+import type { World } from '../game/nations'
 import { buildAtlas, MAP_HALF, stateLines, type Atlas } from './atlas'
+import { armyWidth, drawWar, shownSites } from './war'
 import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, workWidth, type Screen, type View } from './draw'
 
 const MAX_SCALE = 64
@@ -14,6 +16,7 @@ const HANDLE = 30
 const TAP_MOVE = 14
 /** The page is drawn larger than the screen by this share on every side, so moving it is only a slide. */
 const MARGIN = 0.25
+const taken = (w: World) => [1, 2, 3, 4].filter((n) => w.nations[n - 1].fallen !== null)
 const ease = (t: number) => 1 - (1 - t) ** 3
 
 /** What the buttons around the map can ask for. */
@@ -22,6 +25,8 @@ export const mapControls = {
   home: () => {},
   /** Fly down to a city before its 3D view opens. The way back starts by itself. */
   dive: async (_id: number) => {},
+  /** Fly to a place, and keep it clear of the panel. */
+  show: (_x: number, _z: number) => {},
   /** Points on the screen for one map unit. */
   scale: () => 1 as number,
 }
@@ -87,6 +92,12 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     }
 
     mapControls.scale = () => view.scale
+    mapControls.show = (x, z) => {
+      touched = true
+      const scale = Math.max(view.scale, Math.min(16, screen.width / 40))
+      const phone = screen.width < 720
+      travel({ x: x - (phone ? 0 : 150 / scale), z: z + (phone ? (screen.height * 0.16) / scale : 0), scale })
+    }
     mapControls.dive = (id) =>
       new Promise((done) => {
         const city = useGame.getState().game.cities.find((c) => c.id === id)
@@ -157,7 +168,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       const still = !trip && !fingers.size && now - movedAt > 160
       const low = Math.min(spareX / screen.width, spareY / screen.height) < MARGIN * 0.5
       if (dirtyPage || spareX < 0 || spareY < 0 || grown > 1.7 || (still && (grown !== 1 || low))) {
-        drawPage(g, atlas, view, sheet, s.game.cities, s.game.railways, s.game.works, s.game.gov.states)
+        drawPage(g, atlas, view, sheet, s.game.cities, s.game.railways, s.game.works, s.game.gov.states, s.game.gov.name, taken(s.game.world))
         Object.assign(drawn, view)
         page.current!.style.transform = ''
         dirtyPage = false
@@ -174,7 +185,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
           open: s.game.cities.filter((c) => c.id !== l.from && hasStation(c) && !lineBetween(s.game.railways, l.from, c.id)).map((c) => c.id),
         }
         const chosen = s.game.railways.find((r) => r.id === s.railway) ?? null
-        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, works: s.game.works, work: s.work, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now })
+        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, works: s.game.works, work: s.work, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now, war: s.game.cities.length ? () => drawWar(o, view, screen, s.game, s.army, s.site, now) : undefined })
         dirtyTop = moving
       }
     }
@@ -182,6 +193,11 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     const unsubscribe = useGame.subscribe((s, before) => {
       dirtyTop = true
       if (s.game.cities.length !== before.game.cities.length || s.game.railways !== before.game.railways || s.game.works.length !== before.game.works.length) dirtyPage = true
+      if (s.game.gov.name !== before.game.gov.name) dirtyPage = true
+      if (atlas && taken(s.game.world).join() !== taken(before.game.world).join()) {
+        atlas.capture(taken(s.game.world))
+        dirtyPage = true
+      }
       if (atlas && s.game.gov.states !== before.game.gov.states) {
         atlas.states = stateLines(statesOf(s.game.gov))
         dirtyPage = true
@@ -227,6 +243,24 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         const w = Math.max(40, workWidth(view, k.size))
         return Math.abs(p.x - cx) < w / 2 && p.y < cy + 16 && p.y > cy - w * 0.6
       })
+    const armyAt = (p: { x: number; y: number }) =>
+      useGame.getState().game.world.armies.find((a) => {
+        const [cx, cy] = toScreen(view, screen, a.x, a.z)
+        const w = Math.max(46, armyWidth(view))
+        return Math.abs(p.x - cx) < w * 0.6 && p.y < cy + w * 0.5 && p.y > cy - w * 0.85
+      })
+    /** A port, base, airport, railway or capital of a country. */
+    const placeAt = (p: { x: number; y: number }) => {
+      const { game, army } = useGame.getState()
+      if (!game.cities.length) return undefined
+      return shownSites(game, view, army)
+        .map((k) => {
+          const [cx, cy] = toScreen(view, screen, k.x, k.z)
+          return { k, far: Math.hypot(p.x - cx, p.y - cy + (k.kind === 'capital' ? 8 : 0)) }
+        })
+        .filter((q) => q.far < 28)
+        .sort((a, b) => a.far - b.far)[0]?.k
+    }
     /** Coal, iron or oil under the finger. */
     const depositAt = (p: { x: number; y: number }) =>
       DEPOSITS.find((d) => {
@@ -343,8 +377,12 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         if (mode === 'pan') s.changeDraft({ x, z })
         return
       }
+      const army = s.line ? undefined : armyAt(p)
+      if (army) return s.tapArmy(army.id)
+      const place = s.line ? undefined : placeAt(p)
+      if (place) return s.tapSite(place.id)
       const hit = cityAt(p)
-      if (hit) return s.tapCity(hit.id)
+      if (hit) return s.army !== null ? s.tapLand(hit.x, hit.z) : s.tapCity(hit.id)
       if (s.line) return
       const work = workAt(p)
       if (work) return s.tapWork(work.id)
@@ -392,6 +430,8 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       if (stopped) return
       atlas = buildAtlas()
       atlas.states = stateLines(statesOf(useGame.getState().game.gov))
+      const lands = taken(useGame.getState().game.world)
+      if (lands.length) atlas.capture(lands)
       dirtyPage = dirtyTop = true
       frame = requestAnimationFrame((now) => {
         draw(now)

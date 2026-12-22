@@ -149,7 +149,7 @@ function bridgesOf(r: Railway) {
 }
 
 /** The printed page: everything that only changes when the player moves the map. */
-export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[], railways: Railway[], works: Work[], states: NewState[]) {
+export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[], railways: Railway[], works: Work[], states: NewState[], home = '', fallen: number[] = []) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.globalAlpha = 1
   g.fillStyle = INK.seaFar
@@ -250,10 +250,10 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
   const italic = (p: number) => `italic 500 ${p}px ${SERIF}`
   WATER_NAMES.forEach((n) => word(g, v, s, n, italic, '#2c6678', n.size < 2 ? fade(v.scale, 10, 14) : 0.9, n.size < 2 ? 0.6 : 0))
   RANGE_NAMES.forEach((n) => word(g, v, s, n, italic, INK.line, fade(v.scale, 7, 10), 1))
-  COUNTRY_NAMES.forEach((n, i) => word(g, v, s, n, caps, EDGE[i + 1], 0.35 + far * 0.6, 0.65))
+  COUNTRY_NAMES.forEach((n, i) => word(g, v, s, n, caps, fallen.includes(i + 1) ? '#94590a' : EDGE[i + 1], 0.35 + far * 0.6, 0.65))
   // From far away the player's country has one name. Closer in, its states take over.
   const close = fade(v.scale, 5.8, 6.1)
-  word(g, v, s, { text: COUNTRIES[0].name, x: 0, z: 3, size: 4, space: 0.3, bend: 0.2 }, caps, '#94590a', 1 - close, 0.8)
+  word(g, v, s, { text: home || COUNTRIES[0].name, x: 0, z: 3, size: 4, space: 0.3, bend: 0.2 }, caps, '#94590a', 1 - close, 0.8)
   STATE_NAMES.forEach((n) => word(g, v, s, n, caps, '#7a5a1e', close * 0.72, 0.5, 11))
   // New states have their name above their city.
   for (const n of states) {
@@ -317,7 +317,7 @@ function cityLabel(g: Ctx, x: number, y: number, name: string, count: string, bi
 }
 
 /** Cities, the chosen spot and the circle of a new city. Drawn again whenever the game moves on. */
-export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; works: Work[]; work: number | null; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number }) {
+export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; works: Work[]; work: number | null; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number; war?: () => boolean }) {
   g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
   g.clearRect(0, 0, s.width, s.height)
   let moving = false
@@ -421,6 +421,8 @@ export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[];
     // Beside the circle, never across its edge.
     if (t > 0.6) cityLabel(g, x + Math.max(w * 0.6, c.radius * v.scale + 6), y + 4, c.name, people(c.population), true, true)
   }
+
+  if (state.war?.()) moving = true
 
   if (state.spot) {
     const [x, y] = toScreen(v, s, state.spot.x, state.spot.z)

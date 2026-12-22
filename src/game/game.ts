@@ -2,8 +2,9 @@ import { areaKm2, cityCapacity } from './area'
 import { CITY, LEVELS, MONEY, PEOPLE, PLACING, TIME } from './balance'
 import { biggerCost, buildCost, BUILDS, isBridge, isKind, isService, sizeOf, whyNot } from './builds'
 import { COUNTRIES, insideRegion, regionAt, STATES } from './countries'
-import { cityMoney as moneyOf, govDay, landPrice, moneyLines, newGov, remember, rulesOf, type Gov } from './gov'
+import { cityMoney as moneyOf, govDay, landPrice, moneyLines, newGov, remember, rulesOf, statePart, type Gov } from './gov'
 import { nextDay, stateOf } from './growth'
+import { newWorld, type World } from './nations'
 import { coastDistance, landHeight, riverDistance } from './land'
 import type { Railway } from './railway'
 import { PLAIN, type Rules } from './rules'
@@ -70,9 +71,10 @@ export interface Game {
   /** Farms, mines and oil wells. */
   works: Work[]
   gov: Gov
+  world: World
 }
 
-export const newGame = (seed = 1): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1, villages: PEOPLE.villages, seed, works: [], gov: newGov() })
+export const newGame = (seed = 1): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1, villages: PEOPLE.villages, seed, works: [], gov: newGov(), world: newWorld() })
 
 // Cities
 
@@ -212,7 +214,9 @@ export function expandCity(game: Game, id: number): Game | null {
 /** Pay for something in a city. Where it may stand is checked by checkPlace. */
 export function placeBuilding(game: Game, id: number, placed: Placed, cost: number): Game | null {
   const city = game.cities.find((c) => c.id === id)
-  if (!city || !isKind(placed.kind) || whyNot(placed.kind, city) || cost > game.money || cost < buildCost(placed.kind)) return null
+  if (!city || !isKind(placed.kind) || whyNot(placed.kind, city) || cost < buildCost(placed.kind)) return null
+  cost = Math.round(cost * statePart(game, placed.kind))
+  if (cost > game.money) return null
   if ((isBridge(placed.kind) || placed.kind === 'rail_bridge') && city.placed.some((p) => p.line === placed.line)) return null
   const thing: Placed = { ...placed, ...(placed.kind === 'parliament' && { look: game.gov.style }), paid: cost, people: Math.round(city.peak ?? city.population) }
   const next = { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
@@ -230,7 +234,7 @@ const withPlaced = (game: Game, id: number, change: (placed: Placed[]) => Placed
 export function orderService(game: Game, id: number, kind: string): Game | null {
   const city = game.cities.find((c) => c.id === id)
   if (!city || !isService(kind) || whyNot(kind, city)) return null
-  const cost = buildCost(kind)
+  const cost = Math.round(buildCost(kind) * statePart(game, kind))
   if (cost > game.money) return null
   return withPlaced(game, id, (all) => [...all, { kind, x: 0, z: 0, turn: 0, paid: cost, waiting: true }], -cost)
 }
@@ -238,7 +242,7 @@ export function orderService(game: Game, id: number, kind: string): Game | null 
 /** Make a service one size bigger. */
 export function makeBigger(game: Game, id: number, kind: string): Game | null {
   const placed = game.cities.find((c) => c.id === id)?.placed.find((p) => p.kind === kind)
-  const cost = placed && biggerCost(placed)
+  const cost = placed && Math.round((biggerCost(placed) ?? 0) * statePart(game, kind))
   if (!placed || !cost || cost > game.money) return null
   return withPlaced(game, id, (all) => all.map((p) => (p === placed ? { ...p, size: sizeOf(p) + 1, paid: (p.paid ?? 0) + cost } : p)), -cost)
 }

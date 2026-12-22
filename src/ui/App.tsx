@@ -6,13 +6,17 @@ import {
 } from '../game/game'
 import { budgetDue, cityRepairs, happiness, repairCity, rulesOf, stateOfCity, statesOf, wornShare } from '../game/gov'
 import { checkWork, depositAt, farmLand, workCost, WORK_NAMES } from '../game/works'
+import { coastDistance } from '../game/land'
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
-import { amount, Close, Coin, Face, Flag, perDay, Person, Pillars } from './bits'
+import { amount, Close, Coin, Face, Flag, Globe, perDay, Person, Pillars, Shield } from './bits'
 import { Government } from './Government'
 import { CityLife, CityServices, LetterNote, otherThings, ScoreParts, WeatherNote } from './LifeCards'
 import { CityRail, LineCard, RailwayCard } from './RailCards'
 import { useGame } from './store'
+import { NewCountry, VoteNote } from './Vote'
+import { ArmyCard, LostCard, SiteCard } from './WarCards'
+import { WorldNote } from './World'
 import { WorkCard } from './WorkCard'
 
 const loadCity = () => import('../world/CityView')
@@ -22,10 +26,11 @@ function TopBar() {
   const game = useGame((s) => s.game)
   const speed = useGame((s) => s.speed)
   const setSpeed = useGame((s) => s.setSpeed)
-  const planning = useGame((s) => s.draft !== null || s.line !== null || s.placing || s.room !== null)
+  const planning = useGame((s) => s.draft !== null || s.line !== null || s.placing || s.room !== null || s.game.world.lost !== null)
   const income = totalIncome(game)
   const happy = Math.round(happiness(game))
   const letters = game.gov.demands.length + (budgetDue(game) ? 1 : 0)
+  const outside = game.world.news.length
   return (
     <header className="bar">
       <div className="stat" aria-label="Money">
@@ -43,10 +48,19 @@ function TopBar() {
             <Face happy={happy} />
             <b>{happy}</b>
           </div>
+          <div className="stat" aria-label="Health of the country" title="Health of the country, from 0 to 100">
+            <Shield />
+            <b>{Math.ceil(game.world.hp)}</b>
+          </div>
           <button className="gov" aria-label={`Government${letters ? `, ${letters} waiting` : ''}`} onClick={() => useGame.getState().openRoom('all')}>
             <Pillars />
             <span>Government</span>
             {letters > 0 && <em>{letters}</em>}
+          </button>
+          <button className="gov" aria-label={`World${outside ? `, ${outside} waiting` : ''}`} onClick={() => useGame.getState().openRoom('world')}>
+            <Globe />
+            <span>World</span>
+            {outside > 0 && <em>{outside}</em>}
           </button>
         </>
       )}
@@ -67,9 +81,10 @@ function TopBar() {
 function SpotCard() {
   const spot = useGame((s) => s.spot)!
   const game = useGame((s) => s.game)
-  const { startDraft, suggest, clear, buildWork } = useGame.getState()
+  const { startDraft, suggest, clear, buildWork, phone } = useGame.getState()
   const check = checkSite(game, spot.x, spot.z, CITY.minRadius)
-  const home = regionAt(COUNTRIES, spot.x, spot.z) === 0
+  const country = regionAt(COUNTRIES, spot.x, spot.z)
+  const home = country === 0
   const deposit = depositAt(spot.x, spot.z)
   const kind = deposit?.kind ?? 'farm'
   const cost = workCost(kind)!
@@ -96,12 +111,13 @@ function SpotCard() {
       </section>
     )
   }
+  const foreign = !home && coastDistance(spot.x, spot.z) > 0
   if (!check.ok) {
     return (
       <section className="card">
         <Close onClick={clear} />
-        <h2>{home ? 'No city here' : 'Outside your country'}</h2>
-        <p>{check.reason}</p>
+        <h2>{home || !foreign ? 'No city here' : COUNTRIES[country].name}</h2>
+        <p>{foreign ? `This is the country of ${COUNTRIES[country].leader}.` : check.reason}</p>
         <div className="buttons">
           {!home && (
             <button
@@ -113,9 +129,15 @@ function SpotCard() {
               Show my country
             </button>
           )}
-          <button className="main" onClick={suggest}>
-            Pick a good place
-          </button>
+          {foreign && game.cities.length > 0 ? (
+            <button className="main" onClick={() => phone(country)}>
+              Call
+            </button>
+          ) : (
+            <button className="main" onClick={suggest}>
+              Pick a good place
+            </button>
+          )}
         </div>
       </section>
     )
@@ -367,6 +389,10 @@ export function App() {
   const selected = useGame((s) => s.selected)
   const away = useGame((s) => s.away)
   const none = useGame((s) => s.game.cities.length === 0)
+  const nameless = useGame((s) => !s.game.cities.length && !s.game.gov.name)
+  const army = useGame((s) => s.army)
+  const site = useGame((s) => s.site)
+  const armed = useGame((s) => s.game.world.armies.some((a) => a.id === s.army))
   const saving = useGame((s) => s.saving)
   const inside = useGame((s) => s.inside)
   const [arrived, setArrived] = useState(false)
@@ -427,10 +453,13 @@ export function App() {
         <>
           <TopBar />
           <div className="notes">
-            <WeatherNote />
+            <VoteNote />
+            <WorldNote />
             <LetterNote />
+            <WeatherNote />
           </div>
           <Government />
+          <LostCard />
           {inside !== null && (
             <>
               {arrived && (
@@ -467,6 +496,10 @@ export function App() {
               <LineCard />
             ) : railway !== null ? (
               <RailwayCard key={railway} id={railway} />
+            ) : army !== null && armed ? (
+              <ArmyCard key={army} id={army} />
+            ) : site !== null ? (
+              <SiteCard key={site} id={site} />
             ) : work !== null ? (
               <WorkCard key={work} id={work} />
             ) : spot ? (
@@ -485,7 +518,7 @@ export function App() {
               )
             )}
           </div>
-          {away && <AwayCard />}
+          {away ? <AwayCard /> : nameless && <NewCountry />}
         </>
       )}
     </>
