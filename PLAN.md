@@ -1,0 +1,342 @@
+# Statehood: Game Plan
+
+A country-building strategy game that runs in the browser, on phone and laptop.
+Running the country is the main game. War is the big danger.
+
+**How to use this file:** build one stage at a time, in order. Do not start the next stage until the current one is fun, tested and saved in Git. All numbers are starting values, to be tuned by playing.
+
+---
+
+## 1. Story
+
+For 150 years a foreign empire ruled this land. One night it leaves. Its officers quickly draw borders on a map, and they do it badly: villages are split, rivers are shared, and two countries claim the same port.
+
+At midnight your flag goes up. You are the first leader of a new modern country, with little money, a small army and angry neighbours.
+
+**The disputed port is the heart of the story.** Two countries want it from day one. It can be won by war, by a deal or by a vote in the world council.
+
+All countries and leaders are made up.
+
+| Leader | Personality |
+|---|---|
+| General Varko | Huge army, respects strength, attacks the weak |
+| Queen Ilsa | Rich, owns the best ports, loves trade, leaves you if you go broke |
+| President Tomas | Friendly and honest, never forgets a broken promise |
+| Madam Zeyra | Polite on the phone, makes secret deals behind your back |
+
+### Story phases
+1. **Independence night:** choose land, name, flag, capital, ports, government type and parliament design.
+2. **First years:** railways, power, hospitals, small army.
+3. **Rivalry:** border tension, trade deals, alliances.
+4. **Crisis:** disaster, election or big war.
+5. **Superpower:** lead the region by war, money or friendship.
+
+---
+
+## 2. Main loop
+
+Build -> earn -> people ask for more -> you decide -> build again, while the neighbours watch for a weak moment.
+
+### Main numbers, always on screen
+- Money, and money per day
+- Population
+- Happiness (0 to 100)
+- Country HP (0 to 100)
+
+### Time
+- The game is live, not turn by turn. While playing, 1 game day = 5 real seconds.
+- Speed buttons: pause, 1x, 2x, 3x.
+- The clock pauses inside parliament, on calls and in decision windows.
+- **Money runs all the time, even when the game is closed.** While away, 1 game day = 10 real minutes. Costs run too, so a badly run country can lose money.
+- On return, show a "While you were away" screen with money earned, money spent and population change.
+- No attacks, elections or disasters happen while away. They wait until the player is back.
+
+---
+
+## 3. Map and resources
+
+### The map
+- One **imaginary** continent, not a real place. Five countries are drawn on it with clear borders: yours in the middle and one for each neighbour leader.
+- It is a true 3D model with sea, rivers, plains, forest, hills and mountains.
+- Borders are straight and badly placed, because the empire drew them with a ruler. They cut rivers and run close to the port.
+
+### Two views
+- **Country view:** see your country, or any other country, from above. Here the player chooses city sites and draws railway lines. A line is shown as a line, with no moving trains.
+- **Capital view:** zoom in to the capital. Only here does the player see real trains, ships and cars, build the train station and build up the port.
+
+### Land
+- Resources are in different places: **oil, coal, iron, water, good farmland**. No country has everything, so countries must trade or fight.
+- Ports can only be built on the coast. Land without sea has no port.
+- A capital near a border is risky.
+- **Shared river:** a country upstream can build a dam, and farms downstream get less water.
+
+### States
+- The country is divided into states. Each has a mood (0 to 100) and a chief minister who supports or opposes you.
+- People can demand a new state. If you agree, you draw its border yourself, choose its capital and pass a bill.
+
+---
+
+## 4. Population and cities
+
+Population is a number. There are no individual people on screen. Life is shown with city size, lit windows, small cars, trains, ships and smoke.
+
+### Growth
+- Each city has its own population. The country total is the sum.
+- Monthly growth = 0.4% base
+  - +0.3% if there is extra food
+  - +0.3% if hospitals cover the city
+  - +0.4% if there are more jobs than workers
+  - +0.3% if a railway line reaches it
+  - -1.0% if food is short
+  - -0.5% if happiness is below 30
+- Keep the monthly rate between -2% and +2%.
+- People slowly move from weak towns to cities with jobs.
+- War, disease and disasters lower it.
+
+### Choosing city sites
+- The player picks where each new city will be developed on the country map. Good sites are flat and near water, farmland or resources.
+- Only the capital is built in detail. Other cities grow by themselves from their site, their railway links and their jobs.
+
+### City levels
+A city changes shape by itself as its population grows. New buildings rise with a short construction animation.
+
+| Level | Population | Looks like |
+|---|---|---|
+| Village | under 10,000 | Huts, fields, one road |
+| Town | 10,000 to 100,000 | Small houses, market, school |
+| City | 100,000 to 1 million | Apartments, offices, hospital, station |
+| Metro | over 1 million | Towers, stadium, airport, highways |
+
+A railway line and a factory near a village are the main way to turn it into a city.
+
+More people means more tax, but also more need for food, hospitals, schools, power and jobs.
+
+---
+
+## 5. Railways
+
+The player builds one train station, in the capital. To reach other cities, the player just draws a line to them on the country map with a finger or mouse. Moving trains are only seen in the capital. Everywhere else you see the line, and it still earns money.
+
+Before building, show cost, expected passengers and expected profit per day.
+
+- **Cost per tile:** plain 20, forest 30, hill 60, mountain 150, bridge 120. The capital's station 100. Other cities need no station.
+- **Passenger income per day between two stations:**
+  `0.001 x sqrt(popA x popB) / (1 + distance / 10)`
+- **Freight income:** +25 a day for joining a resource to a factory, or a factory to a port.
+- **Upkeep per day:** 1 per tile, 3 per mountain tile.
+
+Results the player should feel:
+- **Good line:** joins big cities, factories and the port. Strong daily profit.
+- **Okay line:** joins small towns. Small profit.
+- **Bad line:** goes through mountains to empty land. Daily loss.
+
+A bad line can be extended or closed. Closing it makes that state angry. Lines near a border earn from trade but can be bombed.
+
+---
+
+## 6. Buildings
+
+| Building | Effect |
+|---|---|
+| Farm | Food |
+| Mine or oil well | Resource |
+| Factory | Money and jobs, needs resources and power |
+| Power plant | Power for cities and factories |
+| Port | Trade money |
+| Hospital | Growth, happiness, fewer deaths in disease and disaster |
+| School | Better workers, so more tax over time |
+| Army base | Trains soldiers and tanks |
+| Airport | Planes |
+
+Buildings need repairs. Without them they earn less.
+
+---
+
+## 7. Government buildings
+
+These stand in the capital as 3D landmarks. Tap one to go inside.
+
+| Building | What the player does there |
+|---|---|
+| **Parliament** | Bring bills, debate, vote |
+| **PM's office** | Read demands, notifications and the history book |
+| **Central bank** (like the Federal Reserve or RBI) | Set the interest rate, borrow, print money |
+| **Revenue office** | Set taxes, see where money comes from |
+| **Finance ministry** | Budget day |
+| **Supreme court** | Can block an unfair bill |
+| **Defence HQ** | Army, border tension, attack plans |
+
+### Central bank rules
+- **Low interest:** business and cities grow faster, but prices rise.
+- **High interest:** prices stay steady, but growth slows.
+- **Printing money:** instant cash, but prices rise for months and happiness falls.
+- Show inflation as one number. Above 10%, people start to protest.
+
+### Parliament design
+Chosen at the start. The other government buildings follow the same style.
+
+| Style | Look |
+|---|---|
+| **Indian** | Red and cream sandstone, long rows of pillars, wide round or triangular hall |
+| **American** | White stone, tall central dome, wide front steps |
+| **British** | Gothic stone, pointed towers, tall clock tower beside a river |
+
+These are original low-poly buildings **inspired by** each style, not exact copies. The inside also changes: curved rows for Indian and American, two sides facing each other for British.
+
+The design is only a look. It does not change power or bonuses.
+
+---
+
+## 8. People's demands
+
+Demands are the tasks of the game. They come from real problems in the player's country, never at random. If hospitals are short, people ask for hospitals. The player cannot say yes to everyone.
+
+| Demand | If you agree | If you refuse |
+|---|---|---|
+| "We want our own state" | That area is happy, others may ask too | Protests, work slows |
+| "Our hospitals are too few" | Costs money, health improves | More deaths in the next disease |
+| "Our village has no train" | Costs money, may earn later | They vote for the opposition |
+| "Farmers want higher prices" | Farmers happy, city food costs more | Farmers block roads |
+
+---
+
+## 9. Politics
+
+### Government type
+| Type | Good | Bad |
+|---|---|---|
+| Democracy | Happier people, more tax | Bills need votes |
+| Socialist | Cheap hospitals and schools | Business earns less |
+| Dictatorship | Bills pass instantly, cheap army | People can revolt |
+
+### Bills
+1. Choose a bill, such as raising tax, making a new state or growing the army.
+2. The opposition objects, for reasons that fit the situation.
+3. Change the bill, promise something in return, or push the vote.
+4. Members vote. Show the count seat by seat.
+5. If it passes, the country changes. If it fails, support drops.
+
+### Budget day
+Once a game year, split the money between army, health, education and railways.
+
+### Elections
+Every 4 game years. Give speeches and make promises. The game stores every promise. Broken promises cost votes next time.
+
+---
+
+## 10. Neighbours
+
+- **Call a leader:** trade, borrow, team up, warn or apologise.
+- **Visit a country:** takes longer, builds more trust, and shows how strong they are.
+- **Leaders remember** help, insults and broken deals.
+- **Border tension meter** for each neighbour (0 to 100). It rises with insults, army movement and broken deals, and falls with trade and talks. War is only likely above 80.
+- **World council:** countries vote to support or punish someone.
+- **Sanctions:** stop trade without fighting.
+
+### Notifications
+Each one is caused by something in the game and needs a decision.
+
+| Notification | Choices |
+|---|---|
+| "Varko called your country weak on TV" | Ignore, insult back, move army to border |
+| "Your friend Ilsa signed a deal with your enemy" | Call her, offer a better deal, cut trade |
+| "Soldiers seen near your port" | Defend, warn, strike first |
+| "Flood in Tomas's country" | Send help, ignore, attack |
+
+Attacking over a small insult makes other countries stop trading. Ignoring everything makes the player's own people think they are weak.
+
+---
+
+## 11. War
+
+- Every country has a flag and an HP bar. At zero HP, the country falls and the winner's flag goes up.
+- Armies have their own HP.
+- Control is tap and send: tap your army, tap a target, and they fight on their own.
+
+| Target | Effect |
+|---|---|
+| Port | Some HP loss, less money |
+| Army base | New units come slower |
+| Airport | No planes until repaired |
+| Railway | Less money, slower army movement |
+| Capital | Biggest HP loss, best defended |
+| Army | That army loses HP |
+
+- **Peace talks:** take land, money or a promise.
+- **Captured land isn't free:** people there may rebel until treated well.
+
+---
+
+## 12. Disasters, projects and endings
+
+- **Disasters:** flood, earthquake, drought, cyclone, disease. Location makes sense, so floods happen near rivers.
+- **Big projects:** bullet train, giant dam, space mission, world sports event.
+- **World ranking:** richest, strongest and happiest country in the game.
+- **History book:** the game writes your story, such as "Year 4: lost the port. Year 6: took it back." Record events from stage 1.
+- **Endings:** Conqueror (by war), Peacemaker (by friendship), Tycoon (by money), Fallen (removed by people or enemies).
+
+---
+
+## 13. Look and feel
+
+- A small living 3D world: green land, snowy peaks and blue sea. Trains, ships and cars move in the capital.
+- Clean, colourful low-poly style. One shared colour palette for everything.
+- Day and night, with city windows lighting up at night.
+- The player's flag flies on the capital and on captured land.
+- Menus must be readable on a phone, with big buttons and short text.
+
+---
+
+## 14. Tech
+
+- React, TypeScript, Vite
+- Three.js through React Three Fiber and drei for the 3D map
+- Zustand for game state
+- Vitest for testing the rules
+- Cloudflare Workers for hosting
+- Save on the device first (IndexedDB), with a version number in every save
+
+### Code rules
+- Keep game rules in `src/game/` as plain TypeScript with no React or Three.js in it.
+- Keep 3D in `src/world/` and menus in `src/ui/`.
+- Put every balance number in `src/game/balance.ts`.
+- Write tests for money, railway profit, population growth and time away.
+
+### Phone speed
+- Target 30 fps or more on a mid-range Android phone.
+- Draw repeated objects (trees, houses) with instancing.
+- Show simpler models when zoomed out.
+- Compress 3D models (GLB). Load building styles only when needed.
+- Check the licence of every free model used, and list them in `CREDITS.md`.
+
+---
+
+## 15. Stages
+
+### Stage 0: Look test
+The imaginary continent with its countries, sea, rivers and mountains, seen from above. One detailed capital with a port, ships and a moving train. Day and night.
+**Done when:** it looks good and runs smoothly on a phone.
+
+### Stage 1: Land and money
+Map, resources, capital, port, drawing railways, basic buildings, population growth, city levels, daily income, time away, saving.
+**Done when:** drawing a line and watching money and a city grow feels fun.
+
+### Stage 2: People
+States, moods, chief ministers, demands, new state borders.
+**Done when:** the player has to say no to someone and feels it.
+
+### Stage 3: Politics
+Government types, three parliament designs, government buildings, bills, central bank, budget day, elections.
+**Done when:** a bill can fail and the player wants to try again.
+
+### Stage 4: Neighbours
+Leaders, calls, visits, trade, notifications, tension meter, shared river, disputed port, world council, sanctions.
+**Done when:** the player trusts one leader and dislikes another.
+
+### Stage 5: War
+Armies, HP, targets, peace talks, captured land.
+**Done when:** war is exciting but costs enough that peace is tempting.
+
+### Stage 6: Big finish
+Disasters, big projects, ranking, history book screen, endings.
+**Done when:** a full story can be played from independence night to an ending.
