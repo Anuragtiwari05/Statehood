@@ -172,7 +172,7 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
   const caps = (p: number) => `800 ${p}px ${CAPS}`
   const italic = (p: number) => `italic 500 ${p}px ${SERIF}`
   WATER_NAMES.forEach((n) => word(g, v, s, n, italic, '#2c6678', n.size < 2 ? fade(v.scale, 10, 14) : 0.9, n.size < 2 ? 0.6 : 0))
-  RANGE_NAMES.forEach((n) => word(g, v, s, n, italic, INK.line, fade(v.scale, 7, 10) * 0.85))
+  RANGE_NAMES.forEach((n) => word(g, v, s, n, italic, INK.line, fade(v.scale, 7, 10), 1))
   COUNTRY_NAMES.forEach((n, i) => word(g, v, s, n, caps, EDGE[i + 1], 0.35 + far * 0.6, 0.65))
   // From far away the player's country has one name. Closer in, its states take over.
   const close = fade(v.scale, 5.8, 6.1)

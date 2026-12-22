@@ -15,18 +15,18 @@ export interface Country extends Region {
 /** All made up. The first one is the player's. */
 export const COUNTRIES: Country[] = [
   { id: 'home', name: 'Your country', leader: 'You', x: 0, z: 2 },
-  { id: 'varko', name: 'Drovnia', leader: 'General Varko', x: -6, z: -43 },
-  { id: 'ilsa', name: 'Maravel', leader: 'Queen Ilsa', x: 47, z: -8 },
-  { id: 'tomas', name: 'Tolmere', leader: 'President Tomas', x: -53, z: 4 },
-  { id: 'zeyra', name: 'Zahrin', leader: 'Madam Zeyra', x: -10, z: 49 },
+  { id: 'varko', name: 'Sangistan', leader: 'General Varko', x: -6, z: -43 },
+  { id: 'ilsa', name: 'Gulzameen', leader: 'Queen Ilsa', x: 47, z: -8 },
+  { id: 'tomas', name: 'Sabzwadi', leader: 'President Tomas', x: -53, z: 4 },
+  { id: 'zeyra', name: 'Zarkhez', leader: 'Madam Zeyra', x: -10, z: 49 },
 ]
 
 /** States of the player's country. */
 export const STATES: Region[] = [
-  { name: 'Norhal', x: 0, z: -13 },
-  { name: 'Westmark', x: -17, z: 3 },
-  { name: 'Corran', x: 10, z: 0 },
-  { name: 'Sella Coast', x: 7, z: 19 },
+  { name: 'Kohsar', x: 0, z: -13 },
+  { name: 'Sunehra', x: -17, z: 3 },
+  { name: 'Shadab', x: 10, z: 0 },
+  { name: 'Sahil', x: 7, z: 19 },
 ]
 
 /** A small wobble keeps the ruler-straight borders from looking printed. */

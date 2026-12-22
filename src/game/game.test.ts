@@ -75,7 +75,7 @@ describe('choosing a site', () => {
 
   it('refuses sea, neighbours, mountains, rivers and borders, and says why', () => {
     expect(reason(30, 20)).toContain('water')
-    expect(reason(-48, 2)).toContain('Tolmere')
+    expect(reason(-48, 2)).toContain('Sabzwadi')
     expect(reason(-7, -17)).toContain('mountain')
     expect(reason(-7.5, 11)).toContain('river')
     let x = 8

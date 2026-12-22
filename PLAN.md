@@ -59,6 +59,9 @@ Build -> earn -> people ask for more -> you decide -> build again, while the nei
 - One **imaginary** continent, not a real place. Five countries are drawn on it with clear borders: yours in the middle and one for each neighbour leader.
 - Borders are straight and badly placed, because the empire drew them with a ruler. They cut rivers and run close to the coast.
 - **Your country starts with no cities.**
+- **Place names are Urdu words written in English letters.** New places must follow this.
+  - Neighbours: Sangistan (General Varko), Gulzameen (Queen Ilsa), Sabzwadi (President Tomas), Zarkhez (Madam Zeyra).
+  - Your states: Kohsar, Sunehra, Shadab, Sahil.
 
 ### The game has two views
 

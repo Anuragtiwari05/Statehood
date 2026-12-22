@@ -14,14 +14,14 @@ export interface Town {
 
 /** Cities of the neighbours. The player's country starts with none. */
 export const NEIGHBOUR_TOWNS: Town[] = [
-  { x: -14, z: -44, name: 'Varkograd', country: 1, population: 640_000, capital: true },
-  { x: 12, z: -36, name: 'Stenn', country: 1, population: 58_000 },
-  { x: 46, z: -4, name: 'Port Ilsa', country: 2, population: 910_000, capital: true },
-  { x: 40, z: -24, name: 'Coralis', country: 2, population: 84_000 },
-  { x: -48, z: 2, name: 'Tomasburg', country: 3, population: 320_000, capital: true },
-  { x: -42, z: 22, name: 'Fennow', country: 3, population: 41_000 },
-  { x: -14, z: 40, name: 'Zeyrabad', country: 4, population: 480_000, capital: true },
-  { x: 6, z: 32, name: 'Orsa', country: 4, population: 36_000 },
+  { x: -14, z: -44, name: 'Qila Sang', country: 1, population: 640_000, capital: true },
+  { x: 12, z: -36, name: 'Barfgarh', country: 1, population: 58_000 },
+  { x: 46, z: -4, name: 'Moti Bandar', country: 2, population: 910_000, capital: true },
+  { x: 40, z: -24, name: 'Mehakpur', country: 2, population: 84_000 },
+  { x: -48, z: 2, name: 'Naya Shehar', country: 3, population: 320_000, capital: true },
+  { x: -42, z: 22, name: 'Chashmapur', country: 3, population: 41_000 },
+  { x: -14, z: 40, name: 'Zarnagar', country: 4, population: 480_000, capital: true },
+  { x: 6, z: 32, name: 'Anarpur', country: 4, population: 36_000 },
 ]
 
 /** Rivers run from the mountains to the sea. The first crosses a border. */
