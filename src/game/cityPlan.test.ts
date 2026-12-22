@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { CITY } from './balance'
 import { BUILDS, KINDS, whyNot, type Kind } from './builds'
 import { cityGround } from './cityLand'
-import { builtQuarters, growCity, insideShape, planCity } from './cityPlan'
+import { overlap } from './cityLines'
+import { builtQuarters, growCity, insideShape, planCity, strip } from './cityPlan'
 import { suggestSite, type City, type Placed } from './game'
 import { checkPlace, suggest, type Ground } from './place'
 
@@ -119,6 +120,8 @@ describe('the 3D city', () => {
         for (const r of open) if (seen.has(r.a) || seen.has(r.b)) seen.add(r.a).add(r.b)
       }
       for (const kind of ['airport', 'port']) if (built.includes(kind)) expect(seen.has(`gate:${kind}`), `${place.name} ${kind}`).toBe(true)
+      const roadsAt = (node: string) => open.filter((r) => r.a === node || r.b === node).length
+      for (const c of now.plan.crossings) if (c.built) for (const node of [c.roads[0].a, c.roads.at(-1)!.b]) expect(roadsAt(node), `${place.name} ${c.id} ends at a road`).toBeGreaterThan(1)
       for (const c of now.plan.crossings) if (c.built) for (const r of c.roads) expect(seen.has(r.a) && seen.has(r.b), `${place.name} ${c.id}`).toBe(true)
 
       // Nothing stands on the ground of something else, or on the tracks.
@@ -137,6 +140,22 @@ describe('the 3D city', () => {
         expect(Math.max(...heights) - Math.min(...heights), `${place.name} ${s.kind}`).toBeLessThan(2)
       }
     }
+  })
+
+  it('never lets two bridges cross each other', () => {
+    // Here a street along the river and one across it meet over the water.
+    let now: Ground = make(-5.4253, 7.6643, 3, 3672962430, 3, [], 70_000)
+    const first = now.plan.crossings.length
+    let count = 0
+    for (let next = build(now, 'bridge_beam'); next && count < 30; next = build(now, 'bridge_beam')) {
+      now = next
+      count++
+    }
+    expect(first).toBeGreaterThan(2)
+    expect(count).toBeGreaterThan(2)
+    const built = now.plan.crossings.filter((c) => c.built).map((c) => strip(c.a, c.b, c.roads[0].half))
+    expect(built).toHaveLength(count)
+    built.forEach((a, n) => expect(built.slice(n + 1).some((b) => overlap(a, b))).toBe(false))
   })
 
   it('keeps the houses of a full city when something new is built', () => {

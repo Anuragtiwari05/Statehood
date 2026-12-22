@@ -312,7 +312,13 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
       const known = new Set(order)
       ;({ open, quarters } = reachable(bridges))
       // Streets lead to the bridge from both sides.
-      for (const end of [crossing.roads[0].a, crossing.roads.at(-1)!.b]) for (const r of streetsBetween(open, end)) needed.add(r.id)
+      const others = open.filter((r) => !crossing.roads.includes(r))
+      for (const end of [crossing.roads[0].a, crossing.roads.at(-1)!.b]) {
+        const touching = others.filter((r) => r.a === end || r.b === end)
+        const way = streetsBetween(others, end)
+        // The first bridge has no other way back yet, so its street just goes on.
+        for (const r of way.length || touching.some((t) => t.central) ? way : touching) needed.add(r.id)
+      }
       tail.push(...quarters.filter((q) => !known.has(q) && !closedQuarters.has(q)))
     }
     const site = sites.find((x) => x.placed === p)
@@ -332,7 +338,10 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
   for (const c of crossings) if (!c.built) c.opens = reachable(new Set([...bridges, c.id])).quarters.filter((q) => !known.has(q) && !closedQuarters.has(q)).length
   // A bridge to land that no road reaches from here can wait.
   const openEnds = new Set(open.flatMap((r) => [r.a, r.b]))
-  const useful = crossings.filter((c) => c.built || openEnds.has(c.roads[0].a) || openEnds.has(c.roads.at(-1)!.b))
+  // And two bridges never cross each other over the water.
+  const ground = (c: Crossing) => strip(c.a, c.b, c.roads[0].half + 6)
+  const standing = crossings.filter((c) => c.built).map(ground)
+  const useful = crossings.filter((c) => c.built || ((openEnds.has(c.roads[0].a) || openEnds.has(c.roads.at(-1)!.b)) && !standing.some((s) => overlap(s, ground(c)))))
 
   const served = new Set<string>()
   for (const [q, s] of shapes) if (closed.some((c, n) => !isLarge(sites[n]) && overlap(c, s))) served.add(q.block.id)
