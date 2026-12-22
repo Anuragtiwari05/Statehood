@@ -181,7 +181,7 @@ Chosen at the start. The other government buildings follow the same style.
 | **American** | White stone, tall central dome, wide front steps |
 | **British** | Gothic stone, pointed towers, tall clock tower beside a river |
 
-These are original low-poly buildings **inspired by** each style, not exact copies. The inside also changes: curved rows for Indian and American, two sides facing each other for British.
+These are realistic buildings **inspired by** each style, not exact copies. The inside also changes: curved rows for Indian and American, two sides facing each other for British.
 
 The design is only a look. It does not change power or bonuses.
 
@@ -280,8 +280,14 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 ## 13. Look and feel
 
 - A small living 3D world: green land, snowy peaks and blue sea. Trains, ships and cars move in the capital.
-- Clean, colourful low-poly style. One shared colour palette for everything.
-- Day and night, with city windows lighting up at night.
+- **Realistic style, like a modern city-builder.** No low-poly or toy look.
+- Buildings, trees, trains and ships are real GLB models with PBR textures, at the correct real-world scale. Never boxes, cones or cylinders.
+- Natural land: blended grass, soil, rock and snow textures, dense forests, and roads that follow the land.
+- Water with waves, reflections, depth colour and shore foam.
+- HDRI sky, warm sunlight, soft shadows, light fog in the distance, ambient occlusion, soft bloom and filmic tone mapping.
+- Day and night, with lit windows and street lights at night.
+- A tilted camera, close enough to see building details, with smooth zoom.
+- Low, Medium and High graphics settings. Phones start on Low. Target 30 fps on a phone and 60 fps on a laptop.
 - The player's flag flies on the capital and on captured land.
 - Menus must be readable on a phone, with big buttons and short text.
 
