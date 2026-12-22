@@ -328,7 +328,7 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 
 - React, TypeScript, Vite
 - Canvas 2D for the country map
-- Three.js through React Three Fiber and drei inside cities, loaded only after Enter
+- Three.js inside cities, loaded only after Enter. It is used directly, without React Three Fiber, so that everything can be cleared from memory on exit
 - Zustand for game state
 - Vitest for testing the rules
 - Cloudflare Workers for hosting

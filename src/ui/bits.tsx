@@ -1,0 +1,26 @@
+export const amount = (n: number) => Math.floor(n).toLocaleString('en')
+export const perDay = (n: number) => {
+  const v = Math.abs(n) < 100 ? Math.round(n * 10) / 10 : Math.round(n)
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('en')}`
+}
+
+export const Coin = () => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+    <circle cx="10" cy="10" r="8" fill="#f0b32e" stroke="#8a5c0c" strokeWidth="1.6" />
+    <circle cx="10" cy="10" r="4.6" fill="none" stroke="#8a5c0c" strokeWidth="1.3" />
+  </svg>
+)
+export const Person = () => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
+    <circle cx="10" cy="6" r="3.7" />
+    <path d="M2.8 18c0-4.2 3-6.8 7.2-6.8s7.2 2.6 7.2 6.8z" />
+  </svg>
+)
+export const Flag = () => (
+  <svg className="flag" viewBox="0 0 30 22" aria-hidden="true">
+    <path d="M1 1h28v20H1z" fill="#1f7f86" />
+    <path d="M1 12h28v9H1z" fill="#fff8e8" />
+    <path d="M10 12a5 5 0 0 1 10 0z" fill="#f0b32e" />
+    <path d="M1 1h28v20H1z" fill="none" stroke="#2a3a43" strokeWidth="1.6" />
+  </svg>
+)

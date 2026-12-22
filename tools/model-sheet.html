@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Model sheet</title>
+<style>body{margin:0;background:#cdd6da;font:13px sans-serif}canvas{display:block}#l{position:absolute;inset:0;pointer-events:none}#l span{position:absolute;background:#fffc;padding:1px 4px}</style>
+<div id="l"></div>
+<script type="module">
+  // Shows game models side by side: ?n=oak,maple&lod=0,1,2  The front of each model (+z) looks at you.
+  import * as THREE from 'three'
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+  import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+  const q = new URLSearchParams(location.search)
+  const cells = []
+  for (const n of q.get('n').split(',')) for (const l of (q.get('lod') ?? '0').split(',')) cells.push([n, l])
+  const cols = +(q.get('cols') ?? 6), w = innerWidth / cols, rows = Math.ceil(cells.length / cols), h = innerHeight / rows
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+  renderer.setSize(innerWidth, innerHeight)
+  renderer.setScissorTest(true)
+  document.body.append(renderer.domElement)
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  for (const [i, [name, l]] of cells.entries()) {
+    const [file, part = '0'] = name.split(':')
+    const g = await loader.loadAsync(`/models/${file}.glb`)
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#b9c8cf')
+    scene.add(new THREE.HemisphereLight('#dfeeff', '#8a8a78', 2.2))
+    const sun = new THREE.DirectionalLight('#fff3df', 3)
+    sun.position.set(-3, 5, 4)
+    scene.add(sun)
+    let mesh
+    g.scene.traverse((o) => { if (o.name === `${part}_lod${l}`) mesh = o })
+    mesh.traverse((o) => { if (o.material) { o.material.flatShading = !o.geometry.attributes.normal; o.material.vertexColors = !!o.geometry.attributes.color } })
+    scene.add(mesh)
+    const box = new THREE.Box3().setFromObject(mesh), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
+    const camera = new THREE.PerspectiveCamera(28, w / h, 0.1, 4000)
+    camera.position.set(mid.x + size.length() * 1.0, mid.y + size.length() * 0.75, mid.z + size.length() * 1.75)
+    camera.lookAt(mid)
+    const x = (i % cols) * w, y = innerHeight - (Math.floor(i / cols) + 1) * h
+    renderer.setViewport(x, y, w, h)
+    renderer.setScissor(x, y, w, h)
+    renderer.render(scene, camera)
+    const s = document.createElement('span')
+    s.style.cssText = `left:${x + 4}px;top:${Math.floor(i / cols) * h + 4}px`
+    s.textContent = `${name} ${l} | ${size.toArray().map((v) => v.toFixed(1)).join(' x ')}`
+    document.querySelector('#l').append(s)
+  }
+  document.title = 'done'
+</script>

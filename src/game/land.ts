@@ -45,7 +45,19 @@ const GULF = makePath([[25.5, 11], [31, 20], [36, 34], [44, 52], [56, 80]], fals
 /** Distance to the closest river or lake, up to about 7. */
 export function riverDistance(x: number, z: number) {
   let best = Math.max(0, Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.radius)
-  for (const river of RIVERS) best = Math.min(best, nearestWithin(river, x, z, 7).distance)
+  for (const river of RIVERS) {
+    const near = nearestWithin(river, x, z, 7)
+    best = Math.min(best, near.distance)
+    // Measure to the line between the points, or the river would be a row of ponds.
+    if (near.distance > 2) continue
+    for (const i of [near.index, near.index + 1]) {
+      const [a, b] = [river.points[i - 1], river.points[i]]
+      if (!a || !b) continue
+      const [dx, dz] = [b.x - a.x, b.z - a.z]
+      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))
+      best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t))
+    }
+  }
   return best
 }
 

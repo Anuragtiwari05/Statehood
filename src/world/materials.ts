@@ -1,0 +1,313 @@
+import * as THREE from 'three'
+
+/** Values that every material of the city shares and that change with the time of day. */
+export const shared = {
+  time: { value: 0 },
+  /** 0 by day, 1 in the middle of the night. */
+  night: { value: 0 },
+}
+
+type Shader = Parameters<THREE.Material['onBeforeCompile']>[0]
+
+/** Add code to a built-in material: where = [name of the include, code that follows it]. */
+export function extend<T extends THREE.Material>(material: T, key: string, uniforms: Record<string, THREE.IUniform>, vertex: [string, string][], fragment: [string, string][]) {
+  material.onBeforeCompile = (shader: Shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    for (const [at, code] of vertex) shader.vertexShader = shader.vertexShader.replace(`#include <${at}>`, `#include <${at}>\n${code}`)
+    for (const [at, code] of fragment) shader.fragmentShader = shader.fragmentShader.replace(`#include <${at}>`, `#include <${at}>\n${code}`)
+  }
+  material.customProgramCacheKey = () => key
+  return material
+}
+
+const WORLD_VERTEX: [string, string][] = [
+  ['common', 'varying vec3 vPlace;'],
+  ['begin_vertex', 'vec4 placeAt = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nplaceAt = instanceMatrix * placeAt;\n#endif\nvPlace = (modelMatrix * placeAt).xyz;'],
+]
+
+const HASH = `
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float smoothNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}`
+
+/** Dark glass in upright walls lights up at night, some windows and not others. */
+const WINDOWS = `
+{
+  vec3 wallNormal = inverseTransformDirection(normal, viewMatrix);
+  float upright = 1.0 - smoothstep(0.25, 0.5, abs(wallNormal.y));
+  float bright = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+  float glass = 1.0 - smoothstep(glassLimit * 0.5, glassLimit, bright);
+  vec2 side = normalize(vec2(wallNormal.z, -wallNormal.x) + 1e-5);
+  vec2 room = vec2(floor(dot(vPlace.xz, side) / 3.6), floor(vPlace.y / 3.3));
+  float chance = hash21(room + floor(wallNormal.xz * 3.0) * 17.0);
+  float lit = step(0.6, chance) * glass * upright * night;
+  vec3 lamp = mix(vec3(1.0, 0.55, 0.2), vec3(1.0, 0.78, 0.5), step(0.84, chance));
+  totalEmissiveRadiance += lamp * lit * (0.25 + chance * 0.75) * 1.15;
+}`
+
+export function buildingMaterial(map: THREE.Texture | null, gain = 1) {
+  const m = new THREE.MeshStandardMaterial({ map, vertexColors: !map, flatShading: true, roughness: 0.72, metalness: 0, color: new THREE.Color(gain, gain * 0.985, gain * 0.96) })
+  return extend(
+    m,
+    `building${!!map}`,
+    { night: shared.night, glassLimit: { value: map ? 0.075 * gain : 0.06 } },
+    WORLD_VERTEX,
+    [
+      ['common', `varying vec3 vPlace;\nuniform float night;\nuniform float glassLimit;\n${HASH}`],
+      ['emissivemap_fragment', WINDOWS],
+    ],
+  )
+}
+
+/** Far buildings: simple blocks that carry pictures of the real model on their sides. */
+export function farBuildingMaterial(pictures: THREE.Texture, gain: number) {
+  const m = new THREE.MeshStandardMaterial({ map: pictures, roughness: 0.75, metalness: 0 })
+  return extend(m, 'farBuilding', { night: shared.night, glassLimit: { value: 0.075 * gain } }, WORLD_VERTEX, [
+    ['common', `varying vec3 vPlace;\nuniform float night;\nuniform float glassLimit;\n${HASH}`],
+    ['emissivemap_fragment', WINDOWS],
+  ])
+}
+
+/** Leaves catch the light as one soft crown, not as single cards. */
+const SOFT: [string, string][] = [['normal_fragment_maps', 'normal = normalize(mix((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, normal, 0.35));']]
+
+export function leafMaterial(map: THREE.Texture | null) {
+  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, color: new THREE.Color(1.15, 1.25, 1) })
+  return extend(m, 'leaves', {}, [], SOFT)
+}
+
+export function farTreeMaterial(atlas: THREE.Texture, rows: number) {
+  const m = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9, color: new THREE.Color(1.1, 1.2, 1) })
+  return extend(m, 'farTree', { rows: { value: rows } }, [['common', 'attribute float row;\nuniform float rows;'], ['uv_vertex', 'vMapUv = vec2(uv.x, (row + uv.y) / rows);']], [
+    ['map_fragment', 'diffuseColor.rgb /= max(diffuseColor.a, 0.05);'],
+    ['normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);'],
+  ])
+}
+
+export interface GroundPictures {
+  grass: THREE.Texture
+  soil: THREE.Texture
+  rock: THREE.Texture
+  sand: THREE.Texture
+  grass_normal: THREE.Texture
+  rock_normal: THREE.Texture
+}
+
+export function groundMaterial(t: GroundPictures) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 })
+  return extend(
+    m,
+    'ground',
+    { tGrass: { value: t.grass }, tSoil: { value: t.soil }, tRock: { value: t.rock }, tSand: { value: t.sand }, nGrass: { value: t.grass_normal }, nRock: { value: t.rock_normal } },
+    [
+      ['common', 'varying vec3 vPlace;\nattribute vec4 cover;\nattribute float wood;\nvarying vec4 vCover;\nvarying float vWood;'],
+      ['begin_vertex', 'vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCover = cover;\nvWood = wood;'],
+    ],
+    [
+      ['common', `varying vec3 vPlace;\nvarying vec4 vCover;\nvarying float vWood;\nuniform sampler2D tGrass, tSoil, tRock, tSand, nGrass, nRock;\n${HASH}\nfloat rocky;`],
+      [
+        'map_fragment',
+        `
+  vec2 p = vPlace.xz;
+  float big = smoothNoise(p / 190.0), mid = smoothNoise(p / 47.0 + 9.0), small = smoothNoise(p / 11.0 + 3.0);
+  float near = 1.0 - smoothstep(700.0, 2600.0, length(vViewPosition));
+  // Two sizes of the same picture hide its repeats.
+  vec3 grass = mix(texture2D(tGrass, p / 7.0).rgb, texture2D(tGrass, p.yx / 31.0 + 0.3).rgb, 0.45);
+  grass *= mix(vec3(0.62, 1.06, 0.55), vec3(0.98, 1.2, 0.7), smoothstep(0.25, 0.8, big * 0.6 + mid * 0.4)) * 1.1;
+  vec3 soil = mix(texture2D(tSoil, p / 9.0).rgb, texture2D(tSoil, p.yx / 37.0).rgb, 0.4);
+  vec3 sand = texture2D(tSand, p / 8.0).rgb * vec3(1.75, 1.6, 1.32);
+  vec2 cliff = vec2(vPlace.x + vPlace.z, vPlace.y * 1.4 + vPlace.z * 0.3);
+  vec3 rock = mix(texture2D(tRock, cliff / 46.0).rgb, texture2D(tRock, p / 120.0).rgb, 0.5) * 1.3;
+  // Grey stone. Far away the picture fades into soft bands, or its repeats would show.
+  rock = mix(rock, vec3(dot(rock, vec3(0.33))), 0.72) * vec3(1.02, 1.0, 0.98);
+  float bands = smoothNoise(vec2(vPlace.y / 26.0 + big * 5.0, (vPlace.x + vPlace.z) / 420.0)) * 0.5 + smoothNoise(p / 85.0) * 0.5;
+  rock = mix(vec3(0.27, 0.262, 0.25) * (0.62 + 0.75 * bands), rock, 0.25 + 0.6 * near);
+  float edge = (small - 0.5) * 0.5 + (mid - 0.5) * 0.4;
+  float bare = smoothstep(0.62, 0.8, mid * 0.65 + small * 0.35) * 0.42 * near;
+  vec3 land = mix(grass, soil * vec3(0.95, 1.05, 0.72), clamp(max(bare, smoothstep(0.35, 0.75, vCover.g + edge) * 0.75), 0.0, 1.0));
+  // Forest that is too far away for single trees.
+  land = mix(land, vec3(0.045, 0.085, 0.03) * (0.7 + 0.8 * small), smoothstep(0.3, 0.7, vWood + edge * 0.5) * mix(0.85, 0.5, near));
+  rocky = smoothstep(0.4, 0.62, vCover.b + edge * 0.7);
+  land = mix(land, rock, rocky);
+  land = mix(land, sand, smoothstep(0.35, 0.65, vCover.r + edge * 0.6));
+  land = mix(land, vec3(0.86, 0.9, 0.95), smoothstep(0.4, 0.6, vCover.a + edge * 0.6));
+  // Wet at the water's edge.
+  land *= mix(0.55, 1.0, smoothstep(0.1, 1.1, vPlace.y));
+  diffuseColor.rgb = land;`,
+      ],
+      [
+        'normal_fragment_maps',
+        `
+  {
+    vec3 n1 = texture2D(nGrass, p / 7.0).xyz * 2.0 - 1.0;
+    vec3 n2 = texture2D(nRock, p / 60.0).xyz * 2.0 - 1.0;
+    vec3 bump = mix(n1 * vec3(0.5, 0.5, 1.0), n2 * vec3(1.2, 1.2, 1.0), rocky);
+    vec3 wn = inverseTransformDirection(normal, viewMatrix);
+    wn = normalize(wn + vec3(bump.x, 0.0, -bump.y) * 0.8);
+    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+  }`,
+      ],
+    ],
+  )
+}
+
+export function waterMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12, metalness: 0, transparent: true, depthWrite: false })
+  return extend(
+    m,
+    'water',
+    { time: shared.time },
+    [
+      ['common', 'attribute float deep;\nvarying float vDeep;\nvarying vec3 vPlace;'],
+      ['begin_vertex', 'vDeep = deep;\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;'],
+    ],
+    [
+      [
+        'common',
+        `varying float vDeep;\nvarying vec3 vPlace;\nuniform float time;\n${HASH}
+float swell(vec2 p) {
+  return smoothNoise(p * 0.05 + vec2(time * 0.06, time * 0.03)) * 1.2 + smoothNoise(p * 0.14 - vec2(time * 0.12, -time * 0.07)) * 0.55 + smoothNoise(p * 0.42 + vec2(-time * 0.25, time * 0.3)) * 0.22;
+}`,
+      ],
+      [
+        'map_fragment',
+        `
+  float d = max(vDeep, 0.0);
+  vec3 shallow = vec3(0.10, 0.36, 0.36), deepSea = vec3(0.012, 0.075, 0.125);
+  diffuseColor.rgb = mix(shallow, deepSea, 1.0 - exp(-d * 0.32));
+  float broken = smoothNoise(vPlace.xz * 0.35 + time * 0.12) * 0.6 + smoothNoise(vPlace.xz * 1.1 - time * 0.2) * 0.4;
+  float wave = 0.5 + 0.5 * sin(d * 7.0 - time * 0.9 + smoothNoise(vPlace.xz * 0.06) * 9.0);
+  float foam = smoothstep(0.62, 0.0, d) * smoothstep(0.42, 0.62, broken + wave * 0.28);
+  foam = max(foam, smoothstep(0.13, 0.0, d) * 0.7);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.93, 0.93), foam);
+  diffuseColor.a = max(smoothstep(-0.05, 0.05, vDeep) * mix(0.5, 0.97, 1.0 - exp(-d * 0.8)), foam);`,
+      ],
+      [
+        'normal_fragment_maps',
+        `
+  {
+    float far = length(vViewPosition);
+    float e = 0.6;
+    float h0 = swell(vPlace.xz);
+    vec2 slope = vec2(swell(vPlace.xz + vec2(e, 0.0)) - h0, swell(vPlace.xz + vec2(0.0, e)) - h0) / e;
+    slope *= mix(1.1, 0.25, smoothstep(150.0, 1800.0, far));
+    normal = normalize((viewMatrix * vec4(normalize(vec3(-slope.x, 1.0, -slope.y)), 0.0)).xyz);
+  }`,
+      ],
+    ],
+  )
+}
+
+/** Asphalt with painted lines. road = metres across, metres along, length, half the width. */
+export function roadMaterial(asphalt: THREE.Texture) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
+  return extend(
+    m,
+    'road',
+    { tRoad: { value: asphalt } },
+    [
+      ['common', 'attribute vec4 road;\nattribute vec2 ends;\nvarying vec4 vRoad;\nvarying vec2 vEnds;\nvarying vec3 vPlace;'],
+      ['begin_vertex', 'vRoad = road;\nvEnds = ends;\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;'],
+    ],
+    [
+      ['common', `varying vec4 vRoad;\nvarying vec2 vEnds;\nvarying vec3 vPlace;\nuniform sampler2D tRoad;\n${HASH}\nfloat band(float v, float at, float w) { float a = fwidth(v) * 0.7 + 0.001; return 1.0 - smoothstep(w - a, w + a, abs(v - at)); }`],
+      [
+        'map_fragment',
+        `
+  vec3 tar = mix(texture2D(tRoad, vPlace.xz / 6.0).rgb, texture2D(tRoad, vPlace.zx / 23.0).rgb, 0.5) * 1.15;
+  float x = vRoad.x, y = vRoad.y, len = vRoad.z, w = vRoad.w;
+  tar *= 0.9 + 0.2 * smoothNoise(vPlace.xz / 9.0);
+  tar *= 1.0 - 0.13 * (band(abs(x), w * 0.28, 0.5) + band(abs(x), w * 0.72, 0.5));
+  float paint = 0.0;
+  vec3 ink = vec3(0.72);
+  if (len > 0.0) {
+    float a = y - vEnds.x, b = len - y - vEnds.y;
+    float open = step(6.0, min(a, b));
+    float fadeOut = 1.0 - smoothstep(500.0, 1300.0, length(vViewPosition));
+    paint = band(abs(x), w - 0.35, 0.09) * step(1.0, min(a, b));
+    if (w > 6.0) {
+      float mid = band(abs(x), 0.16, 0.08) * open;
+      paint = max(paint, band(abs(x), w * 0.5, 0.08) * step(0.5, fract(y / 9.0)) * open);
+      ink = mix(ink, vec3(0.78, 0.5, 0.1), mid);
+      paint = max(paint, mid);
+    } else paint = max(paint, band(x, 0.0, 0.07) * step(0.55, fract(y / 7.0)) * open);
+    // Zebra crossings, and a line where cars stop.
+    float near = min(a, b);
+    if (vEnds.x + vEnds.y > 0.0) {
+      float zebra = step(1.0, near) * step(near, 3.8) * step(0.5, fract(x / 1.1 + 0.25)) * step(abs(x), w - 0.7);
+      paint = max(paint, zebra * 0.9);
+      float side = a < b ? 1.0 : -1.0;
+      paint = max(paint, band(near, 4.9, 0.18) * step(0.0, x * side) * step(abs(x), w - 0.5));
+    }
+    paint *= fadeOut * (0.75 + 0.25 * smoothNoise(vPlace.xz * 1.7));
+  }
+  diffuseColor.rgb = mix(tar, ink, paint * 0.9);`,
+      ],
+    ],
+  )
+}
+
+/** Built ground: a sidewalk around it, and lawn, paving or park inside. pad = metres to both road sides, kind. */
+export function padMaterial(t: { grass: THREE.Texture; pavers: THREE.Texture; concrete: THREE.Texture }) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })
+  return extend(
+    m,
+    'pad',
+    { tGrass: { value: t.grass }, tPavers: { value: t.pavers }, tConcrete: { value: t.concrete } },
+    [
+      ['common', 'attribute vec3 pad;\nvarying vec3 vPad;\nvarying vec3 vPlace;'],
+      ['begin_vertex', 'vPad = pad;\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;'],
+    ],
+    [
+      ['common', `varying vec3 vPad;\nvarying vec3 vPlace;\nuniform sampler2D tGrass, tPavers, tConcrete;\n${HASH}`],
+      [
+        'map_fragment',
+        `
+  vec2 p = vPlace.xz;
+  float edge = min(vPad.x, vPad.y);
+  vec3 walk = texture2D(tPavers, p / 2.6).rgb * 2.2 * (0.85 + 0.3 * smoothNoise(p / 13.0));
+  walk = mix(walk, vec3(0.5, 0.48, 0.44), 0.4);
+  vec3 lawn = mix(texture2D(tGrass, p / 5.0).rgb, texture2D(tGrass, p.yx / 19.0).rgb, 0.4) * vec3(0.72, 1.2, 0.55) * (0.95 + 0.35 * smoothNoise(p / 21.0));
+  vec3 stone = mix(texture2D(tConcrete, p / 6.0).rgb, texture2D(tConcrete, p.yx / 29.0).rgb, 0.5) * 1.25;
+  stone = mix(stone, vec3(0.4, 0.385, 0.35), 0.55);
+  vec3 inside = vPad.z < 0.5 ? lawn : stone;
+  if (vPad.z > 1.5) {
+    // Winding paths through the park.
+    float path = abs(vPad.x - 26.0 - sin(vPad.y / 9.0) * 7.0);
+    path = min(path, abs(vPad.y - 24.0 - sin(vPad.x / 12.0) * 5.0));
+    inside = mix(vec3(0.5, 0.42, 0.3), lawn * 1.05, smoothstep(1.1, 1.5, path));
+  }
+  float kerb = 1.0 - smoothstep(0.22, 0.32, edge);
+  vec3 c = mix(walk, inside, smoothstep(3.35, 3.5, edge));
+  diffuseColor.rgb = mix(c, vec3(0.5), kerb * 0.7);`,
+      ],
+    ],
+  )
+}
+
+/** Marked places: thin stripes that the ground shows through. */
+export function markMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -12,
+    uniforms: { night: shared.night },
+    side: THREE.DoubleSide,
+    vertexShader: 'attribute vec4 mark;\nvarying vec4 vMark;\nvoid main() { vMark = mark; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec4 vMark;\nuniform float night;
+void main() {
+  // vMark = metres along, metres across, length, width
+  float ends = min(vMark.x, vMark.z - vMark.x), sides = min(vMark.y, vMark.w - vMark.y);
+  float edge = min(ends, sides);
+  float dash = step(0.38, fract((sides < ends ? vMark.x : vMark.y) / 11.0));
+  float line = (1.0 - smoothstep(0.9, 1.3, edge)) * dash;
+  float stripe = smoothstep(0.44, 0.5, abs(fract((vMark.x + vMark.y) / 13.0) - 0.5));
+  float a = max(line * 0.95, 0.08 + stripe * 0.16);
+  gl_FragColor = vec4(mix(vec3(1.0, 0.93, 0.72), vec3(0.75, 0.68, 0.5), night), a);
+}`,
+  })
+}

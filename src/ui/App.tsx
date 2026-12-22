@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { CITY, LEVELS, TIME } from '../game/balance'
 import { COUNTRIES, regionAt, STATES } from '../game/countries'
 import {
@@ -6,34 +6,11 @@ import {
 } from '../game/game'
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
+import { amount, Coin, Flag, perDay, Person } from './bits'
 import { useGame } from './store'
 
-const amount = (n: number) => Math.floor(n).toLocaleString('en')
-const perDay = (n: number) => {
-  const v = Math.abs(n) < 100 ? Math.round(n * 10) / 10 : Math.round(n)
-  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('en')}`
-}
-
-const Coin = () => (
-  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
-    <circle cx="10" cy="10" r="8" fill="#f0b32e" stroke="#8a5c0c" strokeWidth="1.6" />
-    <circle cx="10" cy="10" r="4.6" fill="none" stroke="#8a5c0c" strokeWidth="1.3" />
-  </svg>
-)
-const Person = () => (
-  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
-    <circle cx="10" cy="6" r="3.7" />
-    <path d="M2.8 18c0-4.2 3-6.8 7.2-6.8s7.2 2.6 7.2 6.8z" />
-  </svg>
-)
-const Flag = () => (
-  <svg className="flag" viewBox="0 0 30 22" aria-hidden="true">
-    <path d="M1 1h28v20H1z" fill="#1f7f86" />
-    <path d="M1 12h28v9H1z" fill="#fff8e8" />
-    <path d="M10 12a5 5 0 0 1 10 0z" fill="#f0b32e" />
-    <path d="M1 1h28v20H1z" fill="none" stroke="#2a3a43" strokeWidth="1.6" />
-  </svg>
-)
+const loadCity = () => import('../world/CityView')
+const CityView = lazy(loadCity)
 
 function TopBar() {
   const game = useGame((s) => s.game)
@@ -218,10 +195,9 @@ function CityCard({ id }: { id: number }) {
       </dl>
       {city.capital && <NextStep />}
       {income < 0 && <p className="hint">This city loses money until more people arrive.</p>}
-      <button className="main" disabled>
+      <button className="main" onClick={() => useGame.getState().enter(id)}>
         Enter
       </button>
-      <p className="hint">The 3D city is not built yet. It is the next step.</p>
     </section>
   )
 }
@@ -311,6 +287,20 @@ export function App() {
   const away = useGame((s) => s.away)
   const none = useGame((s) => s.game.cities.length === 0)
   const saving = useGame((s) => s.saving)
+  const inside = useGame((s) => s.inside)
+  const [arrived, setArrived] = useState(false)
+
+  // First the map flies to the city. Then the 3D city takes its place.
+  useEffect(() => {
+    setArrived(false)
+    if (inside === null) return
+    let left = false
+    loadCity().catch(() => {})
+    mapControls.dive(inside).then(() => !left && setArrived(true))
+    return () => {
+      left = true
+    }
+  }, [inside])
 
   useEffect(() => {
     const s = useGame.getState()
@@ -323,7 +313,7 @@ export function App() {
     }, 200)
     const saver = setInterval(() => !document.hidden && useGame.getState().save(), 5000)
     const seen = () => (document.hidden ? s.leave() : s.comeBack())
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && useGame.getState().clear()
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && useGame.getState().inside === null && useGame.getState().clear()
     document.addEventListener('visibilitychange', seen)
     addEventListener('pagehide', s.leave)
     addEventListener('keydown', key)
@@ -347,6 +337,20 @@ export function App() {
       ) : (
         <>
           <TopBar />
+          {inside !== null && (
+            <>
+              {arrived && (
+                <Suspense fallback={<p className="building">Going into the city</p>}>
+                  <CityView key={inside} id={inside} />
+                </Suspense>
+              )}
+              {away && <AwayCard />}
+            </>
+          )}
+        </>
+      )}
+      {drawn && ready && inside === null && (
+        <>
           <div className="zoom">
             <button aria-label="Zoom in" onClick={() => mapControls.zoom(1.6)}>
               +

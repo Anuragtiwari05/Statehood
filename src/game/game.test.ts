@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CITY, LAND, MONEY, TIME } from './balance'
 import { COUNTRIES, regionAt, STATES } from './countries'
 import {
-  advance, areaKm2, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
+  advance, areaKm2, expandCity, expandCost, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
   siteFeatures, suggestSite, totalPopulation, type Game,
 } from './game'
 import { coastDistance, landHeight, NEIGHBOUR_TOWNS, RIVERS } from './land'
@@ -163,8 +163,19 @@ describe('time and money', () => {
     expect(minutes(days)).toBeGreaterThan(4)
     expect(minutes(days)).toBeLessThan(25)
     const old = advance(start, 40_000).cities[0]
-    expect(old.population).toBeLessThanOrEqual(cityCapacity(old.radius))
-    expect(old.population).toBeGreaterThan(cityCapacity(old.radius) * 0.9)
+    expect(old.population).toBeLessThanOrEqual(cityCapacity(old.radius) * CITY.tallest)
+    expect(old.population).toBeGreaterThan(cityCapacity(old.radius))
+  })
+
+  it('sells more land to a full city', () => {
+    const start = { ...withCity(), money: 5000 }
+    const cost = expandCost(start.cities[0])!
+    const next = expandCity(start, 1)!
+    expect(next.cities[0].radius).toBeCloseTo(site.radius + CITY.expandStep)
+    expect(next.money).toBe(5000 - cost)
+    expect(next.cities[0].seed).toBe(start.cities[0].seed)
+    expect(expandCity({ ...start, money: 1 }, 1)).toBeNull()
+    expect(expandCost({ radius: CITY.maxRadius })).toBeNull()
   })
 
   it('gives the same result in small and large steps', () => {

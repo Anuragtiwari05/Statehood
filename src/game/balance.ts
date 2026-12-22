@@ -25,8 +25,15 @@ export const CITY = {
   upkeepBase: 4,
   upkeepPerKm2: 0.22,
   startPopulation: 1200,
-  /** People that fit in one square kilometre before the player must expand. */
+  /** People that fit in one square kilometre in normal buildings. */
   peoplePerKm2: 4500,
+  /** Above that, buildings get taller, up to this many times as many people. */
+  tallest: 3,
+  /** Growth in a full city, compared with one that has free land. */
+  fullGrowth: 0.3,
+  /** One press of "Expand" adds this much to the radius, and new land costs this much more. */
+  expandStep: 0.25,
+  expandPrice: 1.5,
   /** Normal growth in one month of 30 days. */
   monthlyGrowth: 0.004,
   /** Extra daily growth of a young city, while settlers arrive. */
@@ -39,6 +46,26 @@ export const CITY = {
   maxWater: 0.4,
   maxMountain: 0.2,
   mountainHeight: 2.7,
+}
+
+/** The 3D city. Distances are in metres. */
+export const CITY_VIEW = {
+  /** Cities are drawn smaller than on the map, so that a walk through one stays short. */
+  metresPerUnit: 300,
+  /** Middle of one road to the middle of the next. */
+  blockLong: 122,
+  blockShort: 86,
+  mainRoad: 9,
+  smallRoad: 4.5,
+  sidewalk: 3.5,
+  /** Quarter blocks with buildings when a city is founded, and how fast that number follows the population. */
+  firstQuarters: 12,
+  spread: 0.68,
+  parks: 0.1,
+  cars: 12,
+  maxCars: 170,
+  /** Seconds from one midnight to the next. */
+  dayLength: 240,
 }
 
 /** Smallest population of each level. */

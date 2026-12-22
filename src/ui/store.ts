@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { CITY, TIME } from '../game/balance'
-import { advance, foundCity, newGame, passTimeAway, suggestSite, type AwayReport, type Game } from '../game/game'
+import { advance, expandCity, foundCity, newGame, passTimeAway, suggestSite, type AwayReport, type Game } from '../game/game'
 import { deleteSave, readSave, writeSave } from '../game/save'
 
 export interface Draft {
@@ -19,6 +19,8 @@ interface State {
   /** The city being planned. The clock stops meanwhile. */
   draft: Draft | null
   selected: number | null
+  /** The city that is open in 3D. */
+  inside: number | null
   away: AwayReport | null
   /** False when this browser does not let the game save. */
   saving: boolean
@@ -39,6 +41,9 @@ interface State {
   suggest: () => void
   changeDraft: (change: Partial<Draft>) => void
   build: () => void
+  enter: (id: number) => void
+  goOut: () => void
+  expand: (id: number) => void
   restart: () => void
 }
 
@@ -67,6 +72,7 @@ export const useGame = create<State>((set, get) => {
     spot: null,
     draft: null,
     selected: null,
+    inside: null,
     away: null,
     saving: true,
     born: new Map(),
@@ -122,9 +128,20 @@ export const useGame = create<State>((set, get) => {
       set({ game: next, draft: null, selected: id, born: new Map(born).set(id, performance.now()) })
       save()
     },
+    enter: (id) => set({ inside: id, selected: id, spot: null, draft: null }),
+    goOut: () => {
+      set({ inside: null })
+      save()
+    },
+    expand: (id) => {
+      const next = expandCity(get().game, id)
+      if (!next) return
+      set({ game: next })
+      save()
+    },
     restart: () => {
       deleteSave().catch(() => {})
-      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, away: null, born: new Map() })
+      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, inside: null, away: null, born: new Map() })
     },
   }
 })

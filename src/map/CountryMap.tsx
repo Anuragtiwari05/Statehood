@@ -14,7 +14,14 @@ const MARGIN = 0.25
 const ease = (t: number) => 1 - (1 - t) ** 3
 
 /** What the buttons around the map can ask for. */
-export const mapControls = { zoom: (_factor: number) => {}, home: () => {} }
+export const mapControls = {
+  zoom: (_factor: number) => {},
+  home: () => {},
+  /** Fly down to a city before its 3D view opens. The way back starts by itself. */
+  dive: async (_id: number) => {},
+  /** Points on the screen for one map unit. */
+  scale: () => 1 as number,
+}
 
 export function CountryMap({ onReady }: { onReady: () => void }) {
   const box = useRef<HTMLDivElement>(null)
@@ -39,7 +46,9 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     let frame = 0
     let stopped = false
     const fingers = new Map<number, { x: number; y: number }>()
-    let trip: { from: View; to: View; start: number } | null = null
+    let trip: { from: View; to: View; start: number; length?: number; done?: () => void } | null = null
+    /** The view before the player went into a city. */
+    let before3D: View | null = null
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const smallest = () => Math.max(screen.width, screen.height) / (2 * MAP_HALF)
@@ -74,6 +83,20 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       travel({ ...view, scale: view.scale * factor })
     }
 
+    mapControls.scale = () => view.scale
+    mapControls.dive = (id) =>
+      new Promise((done) => {
+        const city = useGame.getState().game.cities.find((c) => c.id === id)
+        if (!city) return done()
+        touched = true
+        before3D = { ...view }
+        // As near as the 3D city begins: a bit more than its own circle.
+        const to = { x: city.x, z: city.z, scale: Math.min(MAX_SCALE, Math.min(screen.width, screen.height) / (city.radius * 2.6)) }
+        trip = { from: { ...view }, to, start: performance.now(), length: calm ? 1 : 1000, done }
+        // Whatever happens to the flight, the city opens.
+        setTimeout(done, calm ? 50 : 1300)
+      })
+
     // For test scripts that need to know where a place is on the screen.
     if (import.meta.env.MODE !== 'production') Object.assign(window, { mapPoint: (x: number, z: number) => toScreen(view, screen, x, z) })
 
@@ -106,14 +129,19 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw)
-      if (!atlas) return
+      // The map rests while the 3D city covers it.
+      if (!atlas || (useGame.getState().inside !== null && !trip)) return
       if (trip) {
-        const t = Math.min(1, (now - trip.start) / 480)
+        const t = Math.min(1, (now - trip.start) / (trip.length ?? 480))
         const k = ease(Math.max(0, t))
         view.x = trip.from.x + (trip.to.x - trip.from.x) * k
         view.z = trip.from.z + (trip.to.z - trip.from.z) * k
         view.scale = trip.from.scale * (trip.to.scale / trip.from.scale) ** k
-        if (t >= 1) trip = null
+        if (t >= 1) {
+          const { done } = trip
+          trip = null
+          done?.()
+        }
         clampView()
       }
       const s = useGame.getState()
@@ -145,6 +173,10 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       dirtyTop = true
       if (s.game.cities.length !== before.game.cities.length) dirtyPage = true
       if (s.game.day < before.game.day) mapControls.home()
+      if (s.inside === null && before.inside !== null && before3D) {
+        trip = { from: { ...view }, to: before3D, start: performance.now(), length: calm ? 1 : 900 }
+        before3D = null
+      }
       if (s.draft && !before.draft) {
         touched = true
         // Come closer, and keep the circle clear of the panel.
@@ -174,7 +206,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       return Math.hypot(x - cx, y - cy) < r ? 'move' : 'pan'
     }
     const down = (e: PointerEvent) => {
-      if (e.button > 0) return
+      if (e.button > 0 || useGame.getState().inside !== null) return
       const p = at(e)
       el.setPointerCapture(e.pointerId)
       fingers.set(e.pointerId, p)

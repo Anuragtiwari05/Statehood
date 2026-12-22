@@ -25,6 +25,8 @@ export interface City {
   foundedDay: number
   capital: boolean
   placed: Placed[]
+  /** Radius on the day it was founded. The marked places for airport and port were chosen then. */
+  firstRadius?: number
 }
 
 export interface Game {
@@ -136,16 +138,40 @@ export function foundCity(game: Game, site: { x: number; z: number; radius: numb
     foundedDay: game.day,
     capital: game.cities.length === 0,
     placed: [],
+    firstRadius: site.radius,
   }
   return { ...game, money: game.money - cost, cities: [...game.cities, city], nextId: game.nextId + 1 }
 }
 
+/** Price of making the area one step bigger, or null when it cannot grow any more. */
+export function expandCost(city: Pick<City, 'radius'>) {
+  const next = Math.min(CITY.maxRadius, city.radius + CITY.expandStep)
+  if (next - city.radius < 0.01) return null
+  return Math.round(((areaKm2(next) - areaKm2(city.radius)) * CITY.costPerKm2 * CITY.expandPrice) / 10) * 10
+}
+
+export function checkExpand(cities: City[], id: number): SiteCheck {
+  const city = cities.find((c) => c.id === id)
+  if (!city || expandCost(city) === null) return no('This city has reached its largest size.')
+  return checkSite(cities.filter((c) => c.id !== id), city.x, city.z, Math.min(CITY.maxRadius, city.radius + CITY.expandStep))
+}
+
+export function expandCity(game: Game, id: number): Game | null {
+  const city = game.cities.find((c) => c.id === id)
+  const cost = city && expandCost(city)
+  if (!city || !cost || cost > game.money || !checkExpand(game.cities, id).ok) return null
+  const radius = Math.min(CITY.maxRadius, city.radius + CITY.expandStep)
+  return { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, radius, firstRadius: c.firstRadius ?? c.radius } : c)) }
+}
+
 // Time
 
-/** Population after some days. Settlers rush in at first, and growth stops when the area is full. */
+/** Population after some days. Settlers rush in at first, and growth slows when the area is full. */
 export function growPopulation(population: number, radius: number, days: number) {
-  const room = Math.max(0, 1 - population / cityCapacity(radius))
+  const full = population / cityCapacity(radius)
   const rate = CITY.monthlyGrowth / 30 + CITY.settlersPerDay / (1 + population / CITY.settlersFade)
+  // Free land fills quickly. After that, growth comes from taller buildings.
+  const room = Math.max(1 - full, Math.max(0, 1 - full / CITY.tallest) * CITY.fullGrowth)
   return population * (1 + rate * room * days)
 }
 
