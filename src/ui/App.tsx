@@ -2,11 +2,11 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { CITY, LEVELS, TIME } from '../game/balance'
 import { COUNTRIES, regionAt, STATES } from '../game/countries'
 import {
-  areaKm2, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, cityUpkeep, cleanName, dateText, siteFeatures, totalIncome, totalPopulation,
+  areaKm2, builtNames, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, cityUpkeep, cleanName, dateText, siteFeatures, totalIncome, totalPopulation,
 } from '../game/game'
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
-import { amount, Coin, Flag, perDay, Person } from './bits'
+import { amount, Close, Coin, Flag, perDay, Person } from './bits'
 import { useGame } from './store'
 
 const loadCity = () => import('../world/CityView')
@@ -16,7 +16,7 @@ function TopBar() {
   const game = useGame((s) => s.game)
   const speed = useGame((s) => s.speed)
   const setSpeed = useGame((s) => s.setSpeed)
-  const planning = useGame((s) => s.draft !== null)
+  const planning = useGame((s) => s.draft !== null || s.placing)
   const income = totalIncome(game)
   return (
     <header className="bar">
@@ -169,6 +169,7 @@ function CityCard({ id }: { id: number }) {
   if (!city) return null
   const income = cityIncome(city)
   const full = city.population / cityCapacity(city.radius)
+  const built = builtNames(city)
   return (
     <section className="card">
       <Close onClick={clear} />
@@ -193,6 +194,7 @@ function CityCard({ id }: { id: number }) {
           <dd>{full < 0.01 ? 'under 1%' : `${Math.round(full * 100)}%`}</dd>
         </div>
       </dl>
+      {built.length > 0 && <p className="hint">Built: {built.join(', ').toLowerCase().replace(/pm's/g, "PM's").replace(/hq/g, 'HQ')}.</p>}
       {city.capital && <NextStep />}
       {income < 0 && <p className="hint">This city loses money until more people arrive.</p>}
       <button className="main" onClick={() => useGame.getState().enter(id)}>
@@ -242,14 +244,6 @@ function AwayCard() {
     </div>
   )
 }
-
-const Close = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" className="close" aria-label="Close" onClick={onClick}>
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  </button>
-)
 
 function StartOver() {
   const [asking, setAsking] = useState(false)

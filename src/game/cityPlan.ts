@@ -1,23 +1,31 @@
 import { CITY_VIEW as V } from './balance'
+import { BUILDS, isBridge, isKind, type Kind } from './builds'
 import type { Relief } from './cityLand'
-import { COUNTRIES, insideRegion } from './countries'
-import type { City } from './game'
-import { clamp, hash, noise } from './noise'
+import { cityLines, isHome, MAIN_U, MAIN_V, overlap, RAIL_HALF, siteShape, type Lines, type RailPath, type Shape } from './cityLines'
+import type { City, Placed } from './game'
+import { clamp, hash } from './noise'
 
-/** The city is planned on straight lines (u, v) and then bent a little, so roads are not ruler-straight. */
-export interface Plan {
+type CityToPlan = Pick<City, 'x' | 'z' | 'radius' | 'seed'> & { firstRadius?: number; placed?: Placed[] }
+
+export interface Plan extends Lines {
   radius: number
   roads: Road[]
   blocks: Block[]
   /** Quarter blocks that can be built on, in the order in which the city fills them. */
   order: Quarter[]
-  zones: Zone[]
-  /** From plan lines to metres. */
-  at: (u: number, v: number) => [number, number]
-  /** From metres to plan lines. */
-  from: (x: number, z: number) => [number, number]
-  /** Direction of the u lines at a place. */
-  turnAt: (u: number, v: number) => number
+  /** What the player built on its own piece of ground. */
+  sites: Site[]
+  rail: RailPath | null
+  /** Places where a main road could cross the river. */
+  crossings: Crossing[]
+  /** Blocks beside something the player built. Their streets are open from the start. */
+  served: Set<string>
+  /** Roads that lead to an airport or port. They are always open. */
+  needed: Set<string>
+  /** Place of each quarter in the order, counted with those that made room for something. */
+  rank: Map<Quarter, number>
+  /** The ground of each quarter block. */
+  shapes: Map<Quarter, Shape>
 }
 
 export interface Road {
@@ -28,7 +36,8 @@ export interface Road {
   main: boolean
   /** One of the two long roads through the middle. */
   central: boolean
-  bridge: boolean
+  /** The kind of bridge it runs over, or nothing. */
+  bridge: Kind | null
   half: number
   points: [number, number][]
   /** Half the width of the crossing road at both ends. */
@@ -62,11 +71,29 @@ export interface Quarter {
   distance: number
 }
 
-/** A place that is kept free for something the player builds. */
-export interface Zone {
-  kind: 'rail' | 'station' | 'airport' | 'port'
-  corners: [number, number][]
+export interface Site {
+  placed: Placed
+  kind: Kind
+  shape: Shape
+  /** Middle of the side where people come in. */
+  gate: [number, number]
+}
+
+/** A place where a road stops at the river on both sides. */
+export interface Crossing {
+  id: string
+  roads: Road[]
+  a: [number, number]
+  b: [number, number]
   middle: [number, number]
+  /** Metres from bank to bank, and where the banks are on the way from a to b (0 to 1). */
+  length: number
+  banks: [number, number]
+  built: Kind | null
+  /** A bridge for a small road is narrower. */
+  main: boolean
+  /** Quarter blocks that people can only reach over this bridge. */
+  opens: number
 }
 
 export interface Building {
@@ -127,140 +154,34 @@ const TOWERS = ['apt_high_a', 'apt_high_b', 'glass_tower_b', 'apt_high_c']
 
 const BU = V.blockLong
 const BV = V.blockShort
-/** Every so many lines there is a main road. */
-const MAIN_U = 3
-const MAIN_V = 4
-const RAIL_HALF = 15
-export const RAIL_WIDTH = RAIL_HALF * 2
 const id = (i: number, j: number) => `${i},${j}`
 
-export function planCity(city: Pick<City, 'x' | 'z' | 'radius' | 'seed' | 'firstRadius'>, land: Relief): Plan {
+export function planCity(city: CityToPlan, land: Relief): Plan {
   const seed = city.seed % 9973
   const radius = city.radius * V.metresPerUnit
-  const first = (city.firstRadius ?? city.radius) * V.metresPerUnit
-  const angle = (hash(seed, 1) - 0.5) * 0.7
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  const bend = (u: number, v: number, k: number) => (noise(u / 420 + seed + k, v / 420 + k * 3) - 0.5) * 46
-  // The middle crossing stays exactly in the middle.
-  const [b0, b1] = [bend(0, 0, 0), bend(0, 0, 7)]
-  const at = (u: number, v: number): [number, number] => {
-    const p = u + bend(u, v, 0) - b0
-    const q = v + bend(u, v, 7) - b1
-    return [p * cos - q * sin, p * sin + q * cos]
-  }
-  const from = (x: number, z: number): [number, number] => {
-    const [p, q] = [x * cos + z * sin, z * cos - x * sin]
-    let [u, v] = [p, q]
-    for (let n = 0; n < 4; n++) [u, v] = [p - bend(u, v, 0) + b0, q - bend(u, v, 7) + b1]
-    return [u, v]
-  }
-  const turnAt = (u: number, v: number) => {
-    const [x0, z0] = at(u - 4, v)
-    const [x1, z1] = at(u + 4, v)
-    return -Math.atan2(z1 - z0, x1 - x0)
-  }
-  const dry = (x: number, z: number, above = 1.6) => land.height(x, z) > above
-  const home = (x: number, z: number) => insideRegion(COUNTRIES, 0, city.x + x / V.metresPerUnit, city.z + z / V.metresPerUnit) > 0.03
-
-  // The railway keeps one line of the plan, on the side with more dry land.
-  const railDry = (j: number) => {
-    let n = 0
-    for (let u = -first; u <= first; u += 40) if (dry(...at(u, j * BV)) && dry(...at(u, j * BV + 40))) n++
-    return n
-  }
-  const rail = railDry(2) >= railDry(-2) ? 2 : -2
+  const lines = cityLines(city)
+  const { at } = lines
+  const home = (x: number, z: number) => isHome(city, x, z)
+  const { rail } = land
+  const railU = rail && !rail.along ? rail.n : NaN
+  const railV = rail?.along ? rail.n : NaN
   const isMain = (line: number, every: number) => line % every === 0
-  const halfU = (i: number) => (isMain(i, MAIN_U) ? V.mainRoad : V.smallRoad)
-  const halfV = (j: number) => (j === rail ? RAIL_HALF : isMain(j, MAIN_V) ? V.mainRoad : V.smallRoad)
-
+  const halfU = (i: number) => (i === railU ? RAIL_HALF : isMain(i, MAIN_U) ? V.mainRoad : V.smallRoad)
+  const halfV = (j: number) => (j === railV ? RAIL_HALF : isMain(j, MAIN_V) ? V.mainRoad : V.smallRoad)
   /** The railway line has no road, so a road passes it without a crossing. */
-  const crossing = (j: number) => (j === rail ? 0 : halfV(j))
+  const crossU = (i: number) => (i === railU ? 0 : halfU(i))
+  const crossV = (j: number) => (j === railV ? 0 : halfV(j))
 
-  const zones = [...findAirport(), ...findPort(), ...railZones()]
-  function taken(x: number, z: number) {
-    return zones.some((zone) => zone.kind !== 'rail' && insideShape(zone.corners, x, z))
-  }
-
-  function railZones(): Zone[] {
-    const v = rail * BV
-    const reach = first + 260
-    const ends = [-1, 1].map((side) => {
-      let u = 0
-      while (Math.abs(u) < reach && dry(...at(u + side * 20, v), 0.8) && home(...at(u + side * 20, v))) u += side * 20
-      return u
-    })
-    const corners: [number, number][] = []
-    for (let u = ends[0]; u <= ends[1]; u += 20) corners.push(at(u, v - RAIL_HALF + 3))
-    for (let u = ends[1]; u >= ends[0]; u -= 20) corners.push(at(u, v + RAIL_HALF - 3))
-    // The station stands beside the line, on the side of the city centre.
-    const side = rail > 0 ? -1 : 1
-    const from = halfU(0) + V.sidewalk
-    const to = BU - halfU(1) - V.sidewalk
-    const [near, far] = [v + side * (RAIL_HALF + 1), v + side * (BV / 2 - 1)]
-    const station: [number, number][] = [at(from, near), at(to, near), at(to, far), at(from, far)]
-    return [
-      { kind: 'rail', corners, middle: at((ends[0] + ends[1]) / 2 - BU * 1.5, v) },
-      { kind: 'station', corners: station, middle: at((from + to) / 2, (near + far) / 2) },
-    ]
-  }
-
-  function findAirport(): Zone[] {
-    const [long, deep] = [560, 170]
-    let best: { score: number; zone: Zone } | null = null
-    for (let k = 0; k < 24; k++) {
-      const a = angle + Math.PI / 4 + (k / 24) * Math.PI * 2
-      for (let d = first + 130; d < first + 620; d += 70) {
-        const [mx, mz] = [Math.cos(a) * d, Math.sin(a) * d]
-        const place = (p: number, q: number): [number, number] => [mx - Math.sin(a) * p + Math.cos(a) * q, mz + Math.cos(a) * p + Math.sin(a) * q]
-        let [low, high] = [Infinity, -Infinity]
-        let good = true
-        for (let p = -long / 2; p <= long / 2 && good; p += 56) {
-          for (const q of [-deep / 2, 0, deep / 2]) {
-            const [x, z] = place(p, q)
-            const h = land.height(x, z)
-            low = Math.min(low, h)
-            high = Math.max(high, h)
-            // Keep off the two long roads out of the city.
-            const [lu, lv] = [x * cos + z * sin, z * cos - x * sin]
-            if (h < 2.2 || !home(x, z) || Math.abs(lu) < 34 || Math.abs(lv) < 34 || Math.abs(lv - rail * BV) < 40) good = false
-          }
-        }
-        if (!good || high - low > 16) continue
-        const score = d + (high - low) * 12
-        if (!best || score < best.score) {
-          const [w, h] = [long / 2, deep / 2]
-          best = { score, zone: { kind: 'airport', corners: [place(-w, -h), place(w, -h), place(w, h), place(-w, h)], middle: [mx, mz] } }
-        }
-      }
-    }
-    return best ? [best.zone] : []
-  }
-
-  function findPort(): Zone[] {
-    let best: { d: number; x: number; z: number } | null = null
-    for (let k = 0; k < 90; k++) {
-      const a = (k / 90) * Math.PI * 2
-      for (let d = 60; d < first + 220; d += 14) {
-        const [x, z] = [Math.cos(a) * d, Math.sin(a) * d]
-        if (land.toCoast(x, z) < 4) {
-          if ((!best || d < best.d) && home(x, z)) best = { d, x, z }
-          break
-        }
-      }
-    }
-    if (!best) return []
-    const { x, z } = best
-    const e = 20
-    const gx = land.toCoast(x + e, z) - land.toCoast(x - e, z)
-    const gz = land.toCoast(x, z + e) - land.toCoast(x, z - e)
-    const l = Math.hypot(gx, gz) || 1
-    const [nx, nz] = [gx / l, gz / l]
-    const place = (p: number, q: number): [number, number] => [x - nz * p + nx * q, z + nx * p + nz * q]
-    return [{ kind: 'port', corners: [place(-130, -16), place(130, -16), place(130, 84), place(-130, 84)], middle: place(0, 36) }]
-  }
+  const placed = city.placed ?? []
+  const sites = placed.filter((p) => isKind(p.kind) && BUILDS[p.kind].size).map(makeSite)
+  const closed = sites.map((s) => {
+    const [w, d] = BUILDS[s.kind].size!
+    return siteShape(s.placed.x, s.placed.z, s.placed.turn, w + 9, d + 9)
+  })
 
   // Blocks
   const blocks: Block[] = []
+  const shapes = new Map<Quarter, Shape>()
   const byId = new Map<string, Block>()
   const far = Math.ceil((radius + 60) / BU) + 1
   const deep = Math.ceil((radius + 60) / BV) + 1
@@ -293,7 +214,8 @@ export function planCity(city: Pick<City, 'x' | 'z' | 'radius' | 'seed' | 'first
         const heights = spots.map(([x, z]) => land.height(x, z))
         const [x, z] = spots[4]
         const d = Math.hypot(x, z)
-        const good = d < radius - 12 && Math.min(...heights) > 2 && Math.max(...heights) - Math.min(...heights) < 7.5 && spots.every(([a, b]) => home(a, b) && !taken(a, b))
+        const good = d < radius - 12 && Math.min(...heights) > 2 && Math.max(...heights) - Math.min(...heights) < 7.5 && spots.every(([a, b]) => home(a, b))
+        shapes.set(q, spots.slice(0, 4))
         // Places beside a main road fill first, with some luck so the edge of the city is not a circle.
         const main = Math.min(Math.abs(mu % (BU * MAIN_U)), Math.abs(mv % (BV * MAIN_V))) < BU ? 0.88 : 1
         q.distance = d * main * (0.8 + hash(i * 2 + (n % 2), j * 2 + (n >> 1), seed + 9) * 0.4)
@@ -305,18 +227,19 @@ export function planCity(city: Pick<City, 'x' | 'z' | 'radius' | 'seed' | 'first
       }
     }
   }
-  const order = blocks.flatMap((b) => b.quarters.filter((q): q is Quarter => q !== null)).sort((a, b) => a.distance - b.distance)
 
-  // Roads
+  // Roads. They stop at the river until the player builds a bridge.
   const roads: Road[] = []
+  const crossings: Crossing[] = []
   const line = (u0: number, v0: number, u1: number, v1: number) => Array.from({ length: 11 }, (_, k): [number, number] => at(u0 + ((u1 - u0) * k) / 10, v0 + ((v1 - v0) * k) / 10))
   const reach = radius + 900
   const makeLine = (across: boolean, n: number) => {
     const main = isMain(n, across ? MAIN_V : MAIN_U)
-    if (across && n === rail) return
+    if (n === (across ? railV : railU)) return
     const [step, offset] = across ? [BU, n * BV] : [BV, n * BU]
     const count = Math.ceil((n === 0 ? reach : radius + 40) / step)
     const parts: Road[] = []
+    const wetOnes = new Set<Road>()
     for (let k = -count; k < count; k++) {
       const points = across ? line(k * step, offset, (k + 1) * step, offset) : line(offset, k * step, offset, (k + 1) * step)
       const beside = across ? [id(k, n - 1), id(k, n)] : [id(n - 1, k), id(n, k)]
@@ -325,36 +248,184 @@ export function planCity(city: Pick<City, 'x' | 'z' | 'radius' | 'seed' | 'first
       const steep = Math.max(...heights) - Math.min(...heights) > step * (main ? 0.16 : 0.12)
       const ends = [points[0], points[10]]
       const inside = n === 0 || ends.some(([x, z]) => Math.hypot(x, z) < radius)
-      const free = points.every(([x, z]) => !taken(x, z) && home(x, z))
+      const free = points.every(([x, z]) => home(x, z) && !closed.some((c) => insideShape(c, x, z)))
       const sea = points.some(([x, z]) => land.toCoast(x, z) < 6)
-      if (!inside || !free || steep || sea || (wet && !main) || (!main && !beside.some((b) => byId.has(b)))) continue
-      parts.push({ id: `${across ? 'v' : 'u'}${n}:${k}`, a: across ? id(k, n) : id(n, k), b: across ? id(k + 1, n) : id(n, k + 1), main, central: n === 0, bridge: wet, half: main ? V.mainRoad : V.smallRoad, points, beside, ends: across ? [halfU(k), halfU(k + 1)] : [crossing(k), crossing(k + 1)] })
+      if (!inside || !free || steep || sea || (!main && !wet && !beside.some((b) => byId.has(b)))) continue
+      const road: Road = { id: `${across ? 'v' : 'u'}${n}:${k}`, a: across ? id(k, n) : id(n, k), b: across ? id(k + 1, n) : id(n, k + 1), main, central: n === 0, bridge: null, half: main ? V.mainRoad : V.smallRoad, points, beside, ends: across ? [crossU(k), crossU(k + 1)] : [crossV(k), crossV(k + 1)] }
+      parts.push(road)
+      if (wet) wetOnes.add(road)
     }
     // A bridge needs a road on both sides, and is not longer than three blocks.
-    const has = new Map(parts.map((p) => [p.a, p]))
-    const ends = new Map(parts.map((p) => [p.b, p]))
-    roads.push(
-      ...parts.filter((p) => {
-        if (!p.bridge) return true
-        let [first, last, length] = [p, p, 1]
-        while (ends.get(first.a)?.bridge) (first = ends.get(first.a)!), length++
-        while (has.get(last.b)?.bridge) (last = has.get(last.b)!), length++
-        return length <= 3 && ends.has(first.a) && has.has(last.b)
-      }),
-    )
+    const next = new Map(parts.map((p) => [p.a, p]))
+    const before = new Map(parts.map((p) => [p.b, p]))
+    for (const p of parts) {
+      if (!wetOnes.has(p)) roads.push(p)
+      const bank = before.get(p.a)
+      if (!wetOnes.has(p) || !bank || wetOnes.has(bank)) continue
+      const chain = [p]
+      while (wetOnes.has(next.get(chain.at(-1)!.b)!)) chain.push(next.get(chain.at(-1)!.b)!)
+      if (chain.length <= 3 && next.has(chain.at(-1)!.b)) addCrossing(chain)
+    }
+  }
+  function addCrossing(chain: Road[]) {
+    const [a, b] = [chain[0].points[0], chain.at(-1)!.points[10]]
+    const mix = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    const middle = mix(0.5)
+    if (Math.hypot(...middle) > radius + (chain[0].main ? 260 : 0)) return
+    // Bridges are straight.
+    chain.forEach((r, n) => (r.points = r.points.map((_, k) => mix((n + k / 10) / chain.length))))
+    const dry = (t: number) => land.height(...mix(t)) > 3.4
+    let [t0, t1] = [0, 1]
+    while (t0 < 0.45 && dry(t0 + 0.02)) t0 += 0.02
+    while (t1 > 0.55 && dry(t1 - 0.02)) t1 -= 0.02
+    const whole = Math.hypot(b[0] - a[0], b[1] - a[1])
+    crossings.push({ id: chain[0].id, roads: chain, a, b, middle, banks: [t0, t1], length: whole * (t1 - t0), main: chain[0].main, built: null, opens: 0 })
   }
   for (let j = -deep; j <= deep; j++) makeLine(true, j)
   for (let i = -far; i <= far; i++) makeLine(false, i)
 
-  return { radius, roads: keepConnected(roads), blocks, order, zones, at, from, turnAt }
+  // Which blocks can people reach?
+  const reachable = (bridges: Set<string>) => {
+    const open = keepConnected([...roads, ...crossings.filter((c) => bridges.has(c.id)).flatMap((c) => c.roads)])
+    const touched = new Set(open.filter((r) => !crossings.some((c) => c.roads.includes(r))).flatMap((r) => r.beside))
+    return { open, quarters: blocks.filter((b) => touched.has(b.id)).flatMap((b) => b.quarters.filter((q): q is Quarter => q !== null)) }
+  }
+  const byDistance = (a: Quarter, b: Quarter) => a.distance - b.distance
+
+  // Go through everything the player built, in that order. Houses that stood there already keep their place.
+  const bridges = new Set<string>()
+  let { open, quarters } = reachable(bridges)
+  let order = quarters.slice().sort(byDistance)
+  const closedQuarters = new Set<Quarter>()
+  const roadsTo: Road[] = []
+  const needed = new Set<string>()
+  for (const p of placed) {
+    let already = Math.round(builtQuarters(p.people ?? 1200))
+    for (let n = 0; n < already && n < order.length; n++) if (closedQuarters.has(order[n])) already++
+    const [head, tail] = [order.slice(0, already), order.slice(already)]
+    if (isBridge(p.kind)) {
+      const crossing = crossings.find((c) => c.id === p.line)
+      if (!crossing) continue
+      crossing.built = p.kind as Kind
+      crossing.roads.forEach((r) => (r.bridge = crossing.built))
+      bridges.add(crossing.id)
+      const known = new Set(order)
+      ;({ open, quarters } = reachable(bridges))
+      // Streets lead to the bridge from both sides.
+      for (const end of [crossing.roads[0].a, crossing.roads.at(-1)!.b]) for (const r of streetsBetween(open, end)) needed.add(r.id)
+      tail.push(...quarters.filter((q) => !known.has(q) && !closedQuarters.has(q)))
+    }
+    const site = sites.find((x) => x.placed === p)
+    if (site) {
+      const way = roadTo(site)
+      if (way) roadsTo.push(way)
+      const wayShape = way && strip(way.points[0], way.points[10], way.half + 4)
+      const shape = siteShape(p.x, p.z, p.turn, BUILDS[site.kind].size![0] - 3, BUILDS[site.kind].size![1] - 3)
+      for (const [q, s] of shapes) if (overlap(shape, s) || (wayShape && overlap(wayShape, s))) closedQuarters.add(q)
+    }
+    // Used ground keeps its number in the row, so that the houses around it do not change.
+    order = [...head, ...tail.filter((q) => !closedQuarters.has(q)).sort(byDistance)]
+  }
+  const rank = new Map(order.map((q, n) => [q, n]))
+  order = order.filter((q) => !closedQuarters.has(q))
+  const known = new Set(quarters)
+  for (const c of crossings) if (!c.built) c.opens = reachable(new Set([...bridges, c.id])).quarters.filter((q) => !known.has(q) && !closedQuarters.has(q)).length
+  // A bridge to land that no road reaches from here can wait.
+  const openEnds = new Set(open.flatMap((r) => [r.a, r.b]))
+  const useful = crossings.filter((c) => c.built || openEnds.has(c.roads[0].a) || openEnds.has(c.roads.at(-1)!.b))
+
+  const served = new Set<string>()
+  for (const [q, s] of shapes) if (closed.some((c, n) => !isLarge(sites[n]) && overlap(c, s))) served.add(q.block.id)
+
+  /** An airport or port lies outside the streets. It gets its own road to the nearest crossing, and the streets from there to the middle are open. */
+  function roadTo(site: Site): Road | null {
+    if (!isLarge(site)) return null
+    const own = siteShape(site.placed.x, site.placed.z, site.placed.turn, BUILDS[site.kind].size![0] - 4, BUILDS[site.kind].size![1] - 4)
+    const nodes = new Map<string, { place: [number, number]; half: number }>()
+    for (const road of open) {
+      if (road.id.startsWith('way')) continue
+      for (const [node, place] of [[road.a, road.points[0]], [road.b, road.points[10]]] as const) nodes.set(node, { place, half: Math.max(road.half, nodes.get(node)?.half ?? 0) })
+    }
+    const near = [...nodes].map(([node, n]) => ({ node, ...n, d: Math.hypot(n.place[0] - site.gate[0], n.place[1] - site.gate[1]) })).sort((a, b) => a.d - b.d)
+    const start = near.slice(0, 60).find(({ place: [x, z] }) => {
+      const way = strip([x, z], site.gate, 6)
+      if (overlap(way, own) || sites.some((o) => o !== site && overlap(way, o.shape))) return false
+      return Array.from({ length: 21 }, (_, k) => k / 20).every((t) => land.height(x + (site.gate[0] - x) * t, z + (site.gate[1] - z) * t) > 1.6)
+    })
+    if (!start) return null
+    for (const r of streetsBetween(open, start.node)) needed.add(r.id)
+    const [x, z] = start.place
+    const points = Array.from({ length: 11 }, (_, k): [number, number] => [x + ((site.gate[0] - x) * k) / 10, z + ((site.gate[1] - z) * k) / 10])
+    return { id: `way:${site.kind}`, a: start.node, b: `gate:${site.kind}`, main: false, central: true, bridge: null, half: V.smallRoad + 1, points, beside: [], ends: [start.half, 0] }
+  }
+
+  return { ...lines, radius, roads: [...open, ...roadsTo], blocks, order, sites, rail, crossings: useful, served, needed, shapes, rank }
+}
+
+function makeSite(placed: Placed): Site {
+  const kind = placed.kind as Kind
+  const [w, d] = BUILDS[kind].size!
+  const shape = siteShape(placed.x, placed.z, placed.turn, w, d)
+  // The front of a station is its platform, so people come in at the back.
+  const [p, q] = kind === 'station' ? [shape[0], shape[1]] : [shape[2], shape[3]]
+  return { placed, kind, shape, gate: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] }
+}
+
+/** The ground of a straight road. */
+export function strip(a: [number, number], b: [number, number], half: number): Shape {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+  const [x, z] = [(-(b[1] - a[1]) / l) * half, ((b[0] - a[0]) / l) * half]
+  return [[a[0] + x, a[1] + z], [b[0] + x, b[1] + z], [b[0] - x, b[1] - z], [a[0] - x, a[1] - z]]
+}
+
+const isLarge = (s: Site) => s.kind === 'airport' || s.kind === 'port'
+
+/** The shortest way from the long roads of the middle to a crossing, on main roads where possible. */
+function streetsBetween(roads: Road[], to: string) {
+  const next = new Map<string, Road[]>()
+  for (const r of roads) for (const n of [r.a, r.b]) next.set(n, [...(next.get(n) ?? []), r])
+  const far = new Map([[to, 0]])
+  const from = new Map<string, Road>()
+  const todo = new Set([to])
+  while (todo.size) {
+    let node = ''
+    for (const n of todo) if (!node || far.get(n)! < far.get(node)!) node = n
+    todo.delete(node)
+    if (next.get(node)?.some((r) => r.central)) {
+      const way: Road[] = []
+      while (from.has(node)) {
+        const r = from.get(node)!
+        way.push(r)
+        node = r.a === node ? r.b : r.a
+      }
+      return way
+    }
+    for (const r of next.get(node) ?? []) {
+      const other = r.a === node ? r.b : r.a
+      const d = far.get(node)! + Math.hypot(r.points[10][0] - r.points[0][0], r.points[10][1] - r.points[0][1]) * (r.main ? 1 : 1.6)
+      if (d >= (far.get(other) ?? Infinity)) continue
+      far.set(other, d)
+      from.set(other, r)
+      todo.add(other)
+    }
+  }
+  return []
 }
 
 /** Leave out roads that cannot be reached from the middle of the city. */
 function keepConnected(roads: Road[]) {
   const next = new Map<string, Road[]>()
   for (const r of roads) for (const n of [r.a, r.b]) next.set(n, [...(next.get(n) ?? []), r])
-  const start = next.has('0,0') ? '0,0' : roads[0]?.a
-  if (start === undefined) return []
+  // Something big may stand right in the middle. Then start as near to it as possible.
+  let start = next.has('0,0') ? '0,0' : ''
+  if (!start) {
+    let best = Infinity
+    for (const r of roads) {
+      const d = Math.hypot(...r.points[0])
+      if (d < best) [best, start] = [d, r.a]
+    }
+  }
+  if (!start) return []
   const seen = new Set([start])
   const todo = [start]
   while (todo.length) {
@@ -386,7 +457,7 @@ export const builtQuarters = (population: number) => V.firstQuarters * Math.max(
 export function growCity(plan: Plan, population: number, seed: number): Growth {
   const want = builtQuarters(population)
   const built = plan.order.slice(0, Math.round(want))
-  const place = new Map(built.map((q, n) => [q, n]))
+  const place = new Map(built.map((q) => [q, plan.rank.get(q)!]))
   const ground: Growth['ground'] = new Map()
   const buildings: Building[] = []
   const trees: Tree[] = []
@@ -515,13 +586,14 @@ export function growCity(plan: Plan, population: number, seed: number): Growth {
 
 /** Main roads are there from the first day, but one that leads nowhere waits until people live beside it. */
 function visibleRoads(plan: Plan, active: Set<string>) {
-  const near = (r: Road) => r.beside.some((b) => active.has(b))
-  let shown = plan.roads.filter((r) => r.main || near(r))
+  const near = (r: Road) => r.beside.some((b) => active.has(b) || plan.served.has(b))
+  const always = (r: Road) => r.central || r.bridge !== null || plan.needed.has(r.id)
+  let shown = plan.roads.filter((r) => r.main || always(r) || near(r))
   for (let before = Infinity; shown.length < before; ) {
     before = shown.length
     const ends = new Map<string, number>()
     for (const r of shown) for (const n of [r.a, r.b]) ends.set(n, (ends.get(n) ?? 0) + 1)
-    shown = shown.filter((r) => r.central || near(r) || (ends.get(r.a)! > 1 && ends.get(r.b)! > 1))
+    shown = shown.filter((r) => always(r) || near(r) || (ends.get(r.a)! > 1 && ends.get(r.b)! > 1))
   }
   return new Set(shown.map((r) => r.id))
 }

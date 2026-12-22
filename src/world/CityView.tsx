@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { CITY, CITY_VIEW, LEVELS } from '../game/balance'
-import { checkExpand, cityCapacity, cityIncome, cityLevel, expandCost } from '../game/game'
+import { isBridge, type Kind } from '../game/builds'
+import { checkExpand, cityCapacity, cityIncome, cityLevel, expandCost, type Placed } from '../game/game'
 import { mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
 import { Coin, Flag, amount, perDay } from '../ui/bits'
 import { useGame } from '../ui/store'
+import { BuildMenu, BuiltCard, PlacingCard } from './BuildMenu'
 import type { Look } from './camera'
 import { firstQuality, rememberQuality, type Quality } from './quality'
-import { CityWorld, type DayTime } from './world'
+import { CityWorld, TAGS, type DayTime, type Preview } from './world'
 
 const TIMES: { id: DayTime; name: string }[] = [
   { id: 'auto', name: 'Day and night' },
@@ -32,6 +34,10 @@ export default function CityView({ id }: { id: number }) {
   const [phase, setPhase] = useState<'loading' | 'inside' | 'leaving' | 'failed'>('loading')
   const [settings, setSettings] = useState(false)
   const [dayTime, setDayTime] = useState<DayTime>('auto')
+  const [menu, setMenu] = useState(false)
+  const [placing, setPlacing] = useState<Kind | null>(null)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [chosen, setChosen] = useState<Placed | null>(null)
   /** Kept when the graphics setting changes and the city is built again. */
   const kept = useRef<{ look: Look; time: number } | null>(null)
 
@@ -55,14 +61,26 @@ export default function CityView({ id }: { id: number }) {
       await w.load((p) => !gone && setPart(p))
       if (gone) return
       const tags = [...labels.current!.children] as HTMLElement[]
+      const visible: boolean[] = []
+      const texts: string[] = []
       w.onFrame = (all) =>
         tags.forEach((tag, n) => {
           const l = all[n]
-          tag.style.opacity = l?.shown ? '1' : '0'
-          if (!l) return
-          if (tag.textContent !== l.text) tag.textContent = l.text
+          const shown = !!l?.shown
+          // Only touch the page where something changed. That is slow on phones.
+          if (visible[n] !== shown) {
+            visible[n] = shown
+            tag.style.opacity = shown ? '1' : '0'
+          }
+          if (!shown) return
+          if (texts[n] !== l.text) tag.textContent = texts[n] = l.text
           tag.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px) translate(-50%, -100%)`
         })
+      w.onPreview = setPreview
+      w.onChoose = (placed) => {
+        setChosen(placed)
+        if (placed) setMenu(false)
+      }
       w.start()
       setPhase('inside')
       if (!kept.current) await w.man.fly({ x: 0, z: 0, turn: -0.55, tilt: wide ? 0.44 : 0.55, distance: Math.min(900, 330 + city.radius * 95 + Math.log10(city.population / 1000 + 1) * 90) }, calm ? 1 : 2600)
@@ -86,6 +104,9 @@ export default function CityView({ id }: { id: number }) {
       if (w) kept.current = { look: { ...w.man.now }, time: w.time }
       w?.dispose()
       world.current = null
+      setPlacing(null)
+      setPreview(null)
+      useGame.getState().setPlacing(false)
       if (import.meta.env.MODE !== 'production') Object.assign(window, { cityWorld: null })
       canvas.remove()
     }
@@ -104,8 +125,28 @@ export default function CityView({ id }: { id: number }) {
     }
     useGame.getState().goOut()
   }
-  const leaveRef = useRef(leave)
-  leaveRef.current = leave
+  const begin = (kind: Kind) => {
+    setMenu(false)
+    setChosen(null)
+    setPlacing(kind)
+    useGame.getState().setPlacing(true)
+    world.current?.startPlacing(kind).catch(() => cancel(true))
+  }
+  const cancel = (back: boolean) => {
+    setPlacing(null)
+    world.current?.stopPlacing()
+    useGame.getState().setPlacing(false)
+    setMenu(back)
+  }
+  const build = () => {
+    if (!preview?.placed || !preview.check.ok || !useGame.getState().place(id, preview.placed, preview.check.cost)) return
+    const again = isBridge(preview.kind)
+    cancel(again)
+  }
+  // Escape goes back one step at a time.
+  const back = () => (placing ? cancel(true) : menu ? setMenu(false) : chosen ? setChosen(null) : leave())
+  const leaveRef = useRef(back)
+  leaveRef.current = back
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && leaveRef.current()
     addEventListener('keydown', key)
@@ -118,7 +159,7 @@ export default function CityView({ id }: { id: number }) {
     <>
       <div className={`city ${phase}`} ref={box} tabIndex={0} role="application" aria-label="The city in 3D. Drag to move, pinch or use the wheel to zoom, right mouse button to turn.">
         <div className="tags" ref={labels} aria-hidden="true">
-          {[0, 1, 2, 3].map((n) => (
+          {Array.from({ length: TAGS }, (_, n) => (
             <span key={n} />
           ))}
         </div>
@@ -194,14 +235,22 @@ export default function CityView({ id }: { id: number }) {
               ))}
             </div>
           )}
-          <CityPanel id={id} />
+          {placing ? (
+            <PlacingCard kind={placing} preview={preview} onTurn={(step) => world.current?.turnPlacing(step)} onCancel={() => cancel(true)} onBuild={build} />
+          ) : menu ? (
+            <BuildMenu id={id} onPick={begin} onClose={() => setMenu(false)} />
+          ) : chosen ? (
+            <BuiltCard id={id} placed={chosen} onClose={() => setChosen(null)} />
+          ) : (
+            <CityPanel id={id} onBuild={() => setMenu(true)} />
+          )}
         </>
       )}
     </>
   )
 }
 
-function CityPanel({ id }: { id: number }) {
+function CityPanel({ id, onBuild }: { id: number; onBuild: () => void }) {
   const city = useGame((s) => s.game.cities.find((c) => c.id === id))
   const money = useGame((s) => s.game.money)
   const cities = useGame((s) => s.game.cities)
@@ -236,13 +285,16 @@ function CityPanel({ id }: { id: number }) {
         <>
           <p className="hint">{full >= 1 ? 'The area is full, so buildings get taller. Growth is slower now.' : 'The area is almost full.'}</p>
           {city.radius < CITY.maxRadius && (
-            <button className="main" disabled={!!problem} onClick={() => useGame.getState().expand(id)}>
+            <button disabled={!!problem} onClick={() => useGame.getState().expand(id)}>
               Expand for <Coin /> {amount(cost ?? 0)}
             </button>
           )}
           {problem && <p className="hint">{problem}</p>}
         </>
       )}
+      <button className="main" onClick={onBuild}>
+        Build
+      </button>
     </section>
   )
 }

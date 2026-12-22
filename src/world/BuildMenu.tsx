@@ -1,0 +1,189 @@
+import { useEffect, useRef, useState } from 'react'
+import { BUILDS, isBridge, KINDS, numbers, whyNot, type Group, type Kind } from '../game/builds'
+import { gain, refund, whyKeep, type City, type Placed } from '../game/game'
+import { amount, Close, Coin, perDay } from '../ui/bits'
+import { useGame } from '../ui/store'
+import type { Preview } from './world'
+
+const GROUPS: { id: Group; name: string }[] = [
+  { id: 'transport', name: 'Transport' },
+  { id: 'bridges', name: 'Bridges' },
+  { id: 'government', name: 'Government' },
+]
+/** Remembered while the game is open, because bridges are often built one after the other. */
+let lastGroup: Group = 'transport'
+
+function Gain({ city, kind }: { city: City; kind: Kind }) {
+  const { money, growth } = gain(city, kind)
+  return (
+    <span className="gain">
+      <b className={money < 0 ? 'minus' : 'plus'}>{perDay(money)} a day</b>
+      {growth > 0 && `, city grows ${Math.round(growth * 100)}% faster`}
+    </span>
+  )
+}
+
+export function BuildMenu({ id, onPick, onClose }: { id: number; onPick: (kind: Kind) => void; onClose: () => void }) {
+  const city = useGame((s) => s.game.cities.find((c) => c.id === id))
+  const money = useGame((s) => s.game.money)
+  const [group, setGroup] = useState(lastGroup)
+  if (!city) return null
+  const choose = (g: Group) => {
+    lastGroup = g
+    setGroup(g)
+  }
+  return (
+    <section className="card inside menu" aria-label="Build">
+      <Close onClick={onClose} />
+      <h2>Build</h2>
+      <div className="groups" role="group" aria-label="Kind of building">
+        {GROUPS.map((g) => (
+          <button key={g.id} aria-pressed={g.id === group} onClick={() => choose(g.id)}>
+            {g.name}
+          </button>
+        ))}
+      </div>
+      {group === 'government' && !city.capital ? (
+        <p className="hint">Government buildings stand only in your capital.</p>
+      ) : (
+        <ul>
+          {KINDS.filter((k) => BUILDS[k].group === group).map((kind) => {
+            const { name, about } = BUILDS[kind]
+            const { cost, perMetre } = numbers(kind)
+            const why = whyNot(kind, city) || (cost > money ? `You need ${amount(cost - money)} more money.` : '')
+            return (
+              <li key={kind}>
+                <button disabled={!!why} onClick={() => onPick(kind)}>
+                  <img src={`${import.meta.env.BASE_URL}thumbs/${kind}.webp`} alt="" width="96" height="64" loading="lazy" />
+                  <span className="words">
+                    <span className="row">
+                      <strong>{name}</strong>
+                      <span className="price">
+                        {perMetre ? 'from ' : ''}
+                        <Coin /> {amount(cost)}
+                      </span>
+                    </span>
+                    <span>{why || about}</span>
+                    {!why && <Gain city={city} kind={kind} />}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+interface PlacingProps {
+  kind: Kind
+  preview: Preview | null
+  onTurn: (step: number) => void
+  onCancel: () => void
+  onBuild: () => void
+}
+
+export function PlacingCard({ kind, preview, onTurn, onCancel, onBuild }: PlacingProps) {
+  const money = useGame((s) => s.game.money)
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => card.current?.focus({ preventScroll: true }), [])
+  const { name } = BUILDS[kind]
+  const check = preview?.check
+  const placed = preview?.placed
+  const poor = check?.ok && check.cost > money ? `You need ${amount(check.cost - money)} more money.` : ''
+  const step = kind === 'airport' ? Math.PI / 8 : Math.PI / 2
+  const turns = !!placed && !isBridge(kind) && kind !== 'station' && kind !== 'port'
+  const how = isBridge(kind) ? 'Tap a yellow place on the river, or drag the bridge there.' : kind === 'rail' ? 'Tap or drag to choose another line.' : 'Tap a place or drag the building.'
+  return (
+    <section ref={card} className="card inside placing" tabIndex={-1} aria-label={`Place: ${name}`}>
+      <h2>
+        {name}
+        {check && placed && (
+          <small>
+            <Coin /> {amount(check.cost)}
+          </small>
+        )}
+      </h2>
+      <p className={check && (!check.ok || poor) ? 'problem' : 'fine'} role="status">
+        {!check ? 'Looking for a good place' : poor || check.text || 'This is a good place.'}
+      </p>
+      {placed && <p className="hint">{how}</p>}
+      <div className="buttons">
+        {turns && kind === 'rail' && (
+          <button aria-label="Change direction" title="Change direction" onClick={() => onTurn(step)}>
+            <Turned />
+          </button>
+        )}
+        {turns && kind !== 'rail' && (
+          <>
+            <button aria-label="Turn left" title="Turn left" onClick={() => onTurn(step)}>
+              <Turned />
+            </button>
+            <button aria-label="Turn right" title="Turn right" onClick={() => onTurn(-step)}>
+              <Turned right />
+            </button>
+          </>
+        )}
+        <button onClick={onCancel}>Cancel</button>
+        {placed && (
+          <button className="main" disabled={!check?.ok || !!poor} onClick={onBuild}>
+            Build
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** One building that stands already. */
+export function BuiltCard({ id, placed, onClose }: { id: number; placed: Placed; onClose: () => void }) {
+  const city = useGame((s) => s.game.cities.find((c) => c.id === id))
+  const [asking, setAsking] = useState(false)
+  useEffect(() => setAsking(false), [placed])
+  if (!city || !city.placed.includes(placed)) return null
+  const kind = placed.kind as Kind
+  const without = { ...city, placed: city.placed.filter((p) => p !== placed) }
+  const why = whyKeep(city, placed)
+  return (
+    <section className="card inside" aria-label={BUILDS[kind].name}>
+      <Close onClick={onClose} />
+      <h2>{BUILDS[kind].name}</h2>
+      <p>{BUILDS[kind].about}</p>
+      <p>
+        <Gain city={without} kind={kind} />
+      </p>
+      {why ? (
+        <p className="hint">{why}</p>
+      ) : asking ? (
+        <>
+          <p>
+            Take it away and get back <b>{amount(refund(placed))}</b> of the {amount(placed.paid ?? 0)} you paid?
+          </p>
+          <div className="buttons">
+            <button onClick={() => setAsking(false)}>Keep it</button>
+            <button
+              className="danger"
+              onClick={() => {
+                useGame.getState().remove(id, placed)
+                onClose()
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="buttons">
+          <button onClick={() => setAsking(true)}>Remove</button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+const Turned = ({ right = false }: { right?: boolean }) => (
+  <svg viewBox="0 0 20 20" width="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={right ? { transform: 'scaleX(-1)' } : undefined}>
+    <path d="M4 8.5h8.2a4.2 4.2 0 0 1 0 8.4H8M7.6 4.6L3.7 8.5l3.9 3.9" />
+  </svg>
+)

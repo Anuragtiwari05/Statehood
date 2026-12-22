@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CITY, LAND, MONEY, TIME } from './balance'
 import { COUNTRIES, regionAt, STATES } from './countries'
 import {
-  advance, areaKm2, expandCity, expandCost, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
+  advance, areaKm2, placeBuilding, removeBuilding, refund, whyKeep, expandCity, expandCost, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
   siteFeatures, suggestSite, totalPopulation, type Game,
 } from './game'
 import { coastDistance, landHeight, NEIGHBOUR_TOWNS, RIVERS } from './land'
@@ -176,6 +176,33 @@ describe('time and money', () => {
     expect(next.cities[0].seed).toBe(start.cities[0].seed)
     expect(expandCity({ ...start, money: 1 }, 1)).toBeNull()
     expect(expandCost({ radius: CITY.maxRadius })).toBeNull()
+  })
+
+  it('builds, earns more, and gives part of the money back', () => {
+    const start = { ...withCity(), money: 5000 }
+    const rail = { kind: 'rail', x: 0, z: 0, turn: 0, line: 'v2' }
+    const station = { kind: 'station', x: 50, z: 0, turn: 0 }
+    expect(placeBuilding(start, 1, station, 100)).toBeNull()
+    const one = placeBuilding(start, 1, rail, 300)!
+    expect(one.money).toBe(4700)
+    expect(placeBuilding(one, 1, rail, 300)).toBeNull()
+    const two = placeBuilding(one, 1, station, 100)!
+    expect(whyKeep(two.cities[0], two.cities[0].placed[0])).not.toBe('')
+    expect(removeBuilding(two, 1, two.cities[0].placed[0])).toBeNull()
+    const less = removeBuilding(two, 1, two.cities[0].placed[1])!
+    expect(less.money).toBe(two.money + refund(two.cities[0].placed[1]))
+    expect(less.cities[0].placed).toHaveLength(1)
+    // Cheating with the price or without money does not work.
+    expect(placeBuilding(one, 1, station, 1)).toBeNull()
+    expect(placeBuilding({ ...one, money: 50 }, 1, station, 100)).toBeNull()
+
+    const port = placeBuilding(start, 1, { kind: 'port', x: 0, z: 0, turn: 0 }, 900)!
+    expect(cityIncome(port.cities[0])).toBeGreaterThan(cityIncome(start.cities[0]) + 20)
+    expect(advance(two, 60).cities[0].population).toBeGreaterThan(advance(start, 60).cities[0].population)
+    // Government buildings stand in the capital only.
+    const second = foundCity(start, { ...site, x: -14, z: 6, name: 'Brena' })!
+    expect(placeBuilding(second, 2, { kind: 'parliament', x: 0, z: 0, turn: 0 }, 800)).toBeNull()
+    expect(placeBuilding(second, 1, { kind: 'parliament', x: 0, z: 0, turn: 0 }, 800)).not.toBeNull()
   })
 
   it('gives the same result in small and large steps', () => {

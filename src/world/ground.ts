@@ -1,6 +1,9 @@
 import * as THREE from 'three'
-import type { Relief } from '../game/cityLand'
-import type { Growth, Plan, Quarter, Road, Zone } from '../game/cityPlan'
+import { BUILDS, type Kind } from '../game/builds'
+import { PORT_HEIGHT, type Relief } from '../game/cityLand'
+import { TRACK_OFF, type RailPath, type Shape } from '../game/cityLines'
+import type { Growth, Plan, Quarter, Road, Site } from '../game/cityPlan'
+import type { Placed } from '../game/game'
 import { smoothstep } from '../game/noise'
 
 export const BRIDGE_HEIGHT = 5
@@ -147,44 +150,6 @@ export function roadGeometry(land: Relief, plan: Plan, visible: Set<string>) {
   return geometry({ position: [position, 3], normal: [normal, 3], road: [data, 4], ends: [ends, 2] }, index)
 }
 
-/** Edges, underside and piers of the bridges. */
-export function bridgeGeometry(land: Relief, plan: Plan) {
-  const position: number[] = []
-  const quad = (a: number[], b: number[], c: number[], d: number[]) => position.push(...a, ...b, ...c, ...a, ...c, ...d)
-  for (const r of plan.roads) {
-    if (!r.bridge) continue
-    const heights = roadHeights(land, r)
-    const sides = roadSides(r)
-    const at = (i: number, off: number, y: number) => [r.points[i][0] + sides[i][0] * off, heights[i] + y, r.points[i][1] + sides[i][1] * off]
-    for (let i = 1; i < r.points.length; i++) {
-      for (const s of [-1, 1]) {
-        const [inner, outer] = [s * (r.half - 0.1), s * (r.half + 0.5)]
-        const flip = (a: number[], b: number[], c: number[], d: number[]) => (s > 0 ? quad(a, b, c, d) : quad(d, c, b, a))
-        flip(at(i - 1, outer, -1.5), at(i - 1, outer, 1), at(i, outer, 1), at(i, outer, -1.5))
-        flip(at(i - 1, outer, 1), at(i - 1, inner, 1), at(i, inner, 1), at(i, outer, 1))
-        flip(at(i - 1, inner, 1), at(i - 1, inner, -0.2), at(i, inner, -0.2), at(i, inner, 1))
-      }
-      quad(at(i - 1, r.half + 0.5, -1.5), at(i, r.half + 0.5, -1.5), at(i, -r.half - 0.5, -1.5), at(i - 1, -r.half - 0.5, -1.5))
-    }
-    for (const i of [2, 5, 8]) {
-      const [x, z] = r.points[i]
-      const floor = land.height(x, z)
-      if (floor > heights[i] - 2.4) continue
-      const [sx, sz] = sides[i]
-      const corner = (s: number, t: number, y: number) => [x + sx * s * r.half * 0.75 - sz * t * 1.1, y, z + sz * s * r.half * 0.75 + sx * t * 1.1]
-      const ring = [[1, 1], [1, -1], [-1, -1], [-1, 1]]
-      ring.forEach(([s, t], k) => {
-        const [s2, t2] = ring[(k + 1) % 4]
-        quad(corner(s, t, floor - 1), corner(s, t, heights[i] - 1.4), corner(s2, t2, heights[i] - 1.4), corner(s2, t2, floor - 1))
-      })
-    }
-  }
-  if (!position.length) return null
-  const g = geometry({ position: [position, 3] })
-  g.computeVertexNormals()
-  return g
-}
-
 const KIND = { garden: 0, paved: 1, park: 2 }
 const COLS = 5
 const ROWS = 4
@@ -231,11 +196,96 @@ export function padGeometry(land: Relief, plan: Plan, ground: Growth['ground'], 
   return geometry({ position: [position, 3], normal: [normal, 3], pad: [pad, 3] }, index)
 }
 
-/** The marked places for rail, station, airport and port. */
-export function markGeometry(land: Relief, zones: Zone[]) {
+/** Height of the flat ground under something the player built. */
+export const siteLevel = (p: Placed, land: Relief) => (p.kind === 'port' ? PORT_HEIGHT : land.height(p.x, p.z)) + 0.24
+
+const GROUND = { airport: 0, port: 1, station: 2, parliament: 4, office: 4, court: 4 } as Partial<Record<Kind, number>>
+
+/** The ground of everything the player built: paving, runway, quay or lawn, with walls down into the earth or water. */
+export function siteGeometry(land: Relief, sites: Site[]) {
+  const [position, normal, spot, size, index]: number[][] = [[], [], [], [], []]
+  for (const { placed, kind } of sites) {
+    const [w, d] = BUILDS[kind].size!
+    const [c, s] = [Math.cos(placed.turn), Math.sin(placed.turn)]
+    const y = siteLevel(placed, land)
+    const what = GROUND[kind] ?? 3
+    const point = (p: number, q: number, height: number, n: [number, number, number]) => {
+      position.push(placed.x + p * c + q * s, height, placed.z - p * s + q * c)
+      normal.push(n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c)
+      spot.push(p, q, n[1] ? what : 5)
+      size.push(w / 2, d / 2)
+      return position.length / 3 - 1
+    }
+    const quad = (a: number, b: number, e: number, f: number) => index.push(a, b, e, a, e, f)
+    const [x, z] = [w / 2, d / 2]
+    const up: [number, number, number] = [0, 1, 0]
+    quad(point(-x, z, y, up), point(x, z, y, up), point(x, -z, y, up), point(-x, -z, y, up))
+    const low = y - (kind === 'port' ? 12 : 5)
+    for (const [ax, az, bx, bz, nx, nz] of [[-x, z, x, z, 0, 1], [x, z, x, -z, 1, 0], [x, -z, -x, -z, 0, -1], [-x, -z, -x, z, -1, 0]]) {
+      // Low edges get the same light as the ground beside them.
+      const n: [number, number, number] = kind === 'port' ? [nx, 0, nz] : [0, 1, 0]
+      quad(point(ax, az, low, n), point(bx, bz, low, n), point(bx, bz, y, n), point(ax, az, y, n))
+    }
+  }
+  return geometry({ position: [position, 3], normal: [normal, 3], spot: [spot, 3], size: [size, 2] }, index)
+}
+
+const BALLAST = TRACK_OFF + 3
+/** Two tracks on their bed of stones. crossings: middle and half width of the roads that pass over them. */
+export function railGeometry(rail: RailPath, crossings: [number, number, number][]) {
+  const [position, normal, track, index]: number[][] = [[], [], [], []]
+  // Finer beside the roads across, so that these have a clean edge.
+  const fine = 5
+  const middle: [number, number, number][] = []
+  const put = (n: number, t: number) => {
+    const [a, b] = [rail.points[n], rail.points[n + 1]]
+    middle.push([a[0] + (b[0] - a[0]) * t, rail.heights[n] + (rail.heights[n + 1] - rail.heights[n]) * t, a[1] + (b[1] - a[1]) * t])
+  }
+  const last = rail.points.length - 1
+  for (let n = 0; n < last; n++) {
+    const [x, z] = rail.points[n]
+    const near = crossings.some(([cx, cz, half]) => Math.hypot(cx - x, cz - z) < half + 14)
+    for (let k = 0; k < (near ? fine : 1); k++) put(n, k / fine)
+  }
+  put(last - 1, 1)
+  const count = middle.length
+  const profile: [number, number][] = [[-BALLAST - 2.4, -0.9], [-BALLAST, 0.2], [0, 0.2], [BALLAST, 0.2], [BALLAST + 2.4, -0.9]]
+  let along = 0
+  const rows = middle.map(([x, y, z], k) => {
+    const [a, b] = [middle[Math.max(0, k - 1)], middle[Math.min(count - 1, k + 1)]]
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1
+    if (k) along += Math.hypot(x - middle[k - 1][0], z - middle[k - 1][2])
+    let road = 99
+    for (const [cx, cz, half] of crossings) road = Math.min(road, Math.hypot(cx - x, cz - z) - half)
+    return { x, y, z, sx: -(b[2] - a[2]) / l, sz: (b[0] - a[0]) / l, along, road }
+  })
+  const strip = (points: [number, number][], up: (n: number) => number, steel: number) => {
+    const base = position.length / 3
+    rows.forEach((r, k) => {
+      points.forEach(([off, y], n) => {
+        position.push(r.x + r.sx * off, r.y + y, r.z + r.sz * off)
+        const lean = up(n)
+        normal.push(r.sx * lean, Math.sqrt(1 - lean * lean), r.sz * lean)
+        track.push(off, r.along, r.road, steel)
+      })
+      if (!k) return
+      for (let n = 1; n < points.length; n++) {
+        const [a, b, c, d] = [base + (k - 1) * points.length + n - 1, base + (k - 1) * points.length + n, base + k * points.length + n - 1, base + k * points.length + n]
+        index.push(a, b, c, b, d, c)
+      }
+    })
+  }
+  strip(profile, (n) => [-0.4, 0, 0, 0, 0.4][n], 0)
+  for (const side of [-TRACK_OFF, TRACK_OFF]) for (const r of [-0.75, 0.75]) strip([[side + r - 0.05, 0.18], [side + r - 0.05, 0.37], [side + r + 0.05, 0.37], [side + r + 0.05, 0.18]], (n) => [-0.9, -0.3, 0.3, 0.9][n], 1)
+  const g = geometry({ position: [position, 3], normal: [normal, 3], track: [track, 4] }, index)
+  g.computeBoundingSphere()
+  return g
+}
+
+/** A shape painted on the ground, for the preview. Lines and pieces of ground are strips between two edges. */
+export function markGeometry(land: Relief, shapes: Shape[], up = 0.4) {
   const [position, mark, index]: number[][] = [[], [], []]
-  for (const zone of zones) {
-    const c = zone.corners
+  for (const c of shapes) {
     const half = c.length / 2
     // Every shape is a strip between two lines with the same number of points.
     const [near, far] = [c.slice(0, half), c.slice(half).reverse()]
@@ -255,7 +305,7 @@ export function markGeometry(land: Relief, zones: Zone[]) {
         const f = j / rows
         const x = mix(near, 0) * (1 - f) + mix(far, 0) * f
         const z = mix(near, 1) * (1 - f) + mix(far, 1) * f
-        position.push(x, Math.max(0.1, land.height(x, z)) + 0.4, z)
+        position.push(x, Math.max(0.1, land.height(x, z)) + up, z)
         mark.push(s, f * wide, total, wide)
         if (i && j) {
           const k = base + i * (rows + 1) + j

@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { Document, NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { dequantize, meshopt, prune, textureCompress } from '@gltf-transform/functions'
+import { dequantize, meshopt, metalRough, prune, textureCompress } from '@gltf-transform/functions'
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 import sharp from 'sharp'
 
@@ -14,6 +14,9 @@ const out = 'public/models'
 // scale: to metres. lods: share of the triangles kept at each level. flat: walls need no stored normals.
 const building = { flat: true, lods: [1, 0.3], texture: 1024 }
 const house = { flat: true, lods: [1, 0.35], texture: 512 }
+// Built by the player. stretch: metres along x, y and z for one unit of the source. Lengths run along x, fronts look at +z.
+const landmark = { flat: true, lods: [1, 0.3], texture: 1024 }
+const steel = { bake: true, texture: 512 }
 const tree = { lods: [0.5, 0.15], texture: 512, leaves: true }
 const LIST = {
   ...Object.fromEntries(
@@ -22,6 +25,28 @@ const LIST = {
   house_a: { ...house, scale: 0.03, bake: true },
   house_b: { ...house, scale: 1 },
   house_c: { ...house, scale: 0.001, bake: true, roof: [0.16, 0.075, 0.05], roofFrom: 2500 },
+  gov_parliament: { ...landmark, scale: 0.72 },
+  gov_bank: { ...landmark, scale: 0.0062 },
+  gov_court: { ...landmark, scale: 2 },
+  gov_office: { ...landmark, scale: 0.0095 },
+  gov_finance: { ...landmark, scale: 1, lods: [0.35, 0.08] },
+  gov_revenue: { ...landmark, scale: 0.0085 },
+  gov_defence: { ...landmark, scale: 0.0041 },
+  station: { ...landmark, scale: 1, align: 0 },
+  terminal: { scale: 3, align: 0, bake: true, lods: [1, 0.4] },
+  atc_tower: { ...landmark, scale: 0.7, texture: 512 },
+  hangar: { ...landmark, scale: 0.62, texture: 512, lods: [0.6, 0.15] },
+  plane: { scale: 1.8, bake: true, lods: [1, 0.3] },
+  crane_sts: { ...steel, scale: 3.4, lods: [0.06, 0.02] },
+  crane_portal: { ...steel, scale: 4.2, lods: [0.5, 0.12] },
+  containers: { ...landmark, scale: 0.17, texture: 512, lods: [1, 0.6] },
+  ship: { ...steel, scale: 0.92, lods: [0.3, 0.06] },
+  warehouse: { ...landmark, scale: 2.4, texture: 512, lods: [1, 0.5] },
+  bridge_beam: { ...landmark, scale: 0.01, align: 0, texture: 512, lods: [1, 0.6] },
+  bridge_arch: { ...landmark, scale: 0.01, lods: [1, 0.5] },
+  bridge_truss: { ...steel, scale: 1, align: 0, lods: [0.2, 0.05] },
+  bridge_cable: { ...steel, scale: 1, lods: [0.05, 0.015] },
+  bridge_susp: { ...steel, scale: 100, lods: [0.12, 0.03] },
   oak: { ...tree, scale: 1.5 },
   maple: { ...tree, scale: 1.1 },
   pine: { ...tree, scale: 3 },
@@ -129,6 +154,31 @@ function splitUp(group) {
   return [...parts.values()].filter((p) => p.length > 1500).map((index) => straighten({ ...group, index }))
 }
 
+/** Turn a building so that its long side runs along x. more turns it around after that. */
+function align(groups, more) {
+  const points = groups.flatMap((g) => [...new Set(g.index)].map((i) => [g.pos[i * 3], g.pos[i * 3 + 2]]))
+  let best = { area: Infinity, a: 0 }
+  for (let a = 0; a < Math.PI; a += Math.PI / 720) {
+    const [c, s] = [Math.cos(a), Math.sin(a)]
+    let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
+    for (const [px, pz] of points) {
+      const [x, z] = [px * c + pz * s, pz * c - px * s]
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z)
+    }
+    if (x1 - x0 >= z1 - z0 && (x1 - x0) * (z1 - z0) < best.area) best = { area: (x1 - x0) * (z1 - z0), a }
+  }
+  const [c, s] = [Math.cos(best.a + more), Math.sin(best.a + more)]
+  const turn = (list) => {
+    const out = list.slice()
+    for (let i = 0; i < list.length; i += 3) {
+      out[i] = list[i] * c + list[i + 2] * s
+      out[i + 2] = list[i + 2] * c - list[i] * s
+    }
+    return out
+  }
+  return groups.map((g) => ({ ...g, pos: turn(g.pos), normal: turn(g.normal) }))
+}
+
 /** Turn a car so that its length runs along z. */
 function straighten(group, more = 0) {
   const used = [...new Set(group.index)]
@@ -178,7 +228,7 @@ function lod(group, share, spec) {
   let result = new Uint32Array(index)
   const all = new Float32Array(data)
   if (share < 1) {
-    const target = Math.max(36, Math.floor((index.length / 3) * share) * 3)
+    const target = Math.min(index.length, Math.max(36, Math.floor((index.length / 3) * share) * 3))
     const pos = new Float32Array((all.length / stride) * 3)
     const extra = new Float32Array((all.length / stride) * (stride - 3))
     for (let i = 0; i < all.length / stride; i++) {
@@ -230,9 +280,10 @@ function leafCards(all, stride, index, share) {
 async function convert(name) {
   const spec = LIST[name]
   const source = await io.read(`${from}/${name}.glb`)
-  await source.transform(dequantize())
+  await source.transform(dequantize(), metalRough())
   let groups = await collect(source, spec)
   if (spec.split) groups = splitUp(groups[0]).map((g, i) => (spec.turn.includes(i) ? straighten(g, Math.PI) : g)).filter((_, i) => !spec.skip.includes(i))
+  if (spec.align !== undefined) groups = align(groups, spec.align)
   const doc = new Document()
   const buffer = doc.createBuffer()
   const scene = doc.createScene()

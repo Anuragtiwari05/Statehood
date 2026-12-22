@@ -1,0 +1,156 @@
+import type { Relief } from '../game/cityLand'
+import type { Kind } from '../game/builds'
+import { BUILDS, isBridge } from '../game/builds'
+import type { Crossing } from '../game/cityPlan'
+import type { Placed } from '../game/game'
+import { BRIDGE_HEIGHT, siteLevel } from './ground'
+
+/** One model of something the player built. */
+export interface Piece {
+  model: string
+  x: number
+  y: number
+  z: number
+  turn: number
+  stretch: [number, number, number]
+}
+
+/** Models that are frames or vehicles: no lit windows, and no simple block when far away. */
+export const isFrame = (model: string) => /^(bridge|crane|plane|ship|containers)/.test(model)
+
+interface Part {
+  model: string
+  /** Metres to the right and to the front of the middle. */
+  p: number
+  q: number
+  turn?: number
+  y?: number
+  scale?: number
+}
+
+const HALF = Math.PI / 2
+const PARTS: Partial<Record<Kind, Part[]>> = {
+  station: [{ model: 'station', p: 0, q: 2.2 }],
+  airport: [
+    { model: 'terminal', p: 0, q: 58 },
+    { model: 'atc_tower', p: 78, q: 58 },
+    { model: 'hangar', p: -150, q: 52, turn: Math.PI },
+    { model: 'hangar', p: -196, q: 52, turn: Math.PI },
+    ...[-44, 0, 44].map((p) => ({ model: 'plane', p, q: 12 })),
+    { model: 'plane', p: -173, q: -1, turn: HALF },
+  ],
+  port: [
+    { model: 'ship', p: -30, q: -62, y: -8.2 },
+    { model: 'crane_sts', p: -62, q: -21 },
+    { model: 'crane_sts', p: 4, q: -21 },
+    { model: 'crane_portal', p: 78, q: -40, turn: HALF },
+    ...[[-86, 26, 0], [-60, 26, Math.PI], [-32, 26, 0], [2, 26, Math.PI], [28, 26, 0]].map(([p, q, turn]) => ({ model: 'containers', p, q, turn })),
+    { model: 'warehouse', p: 76, q: 18 },
+    { model: 'warehouse', p: 118, q: 18 },
+    { model: 'warehouse', p: -117, q: 18, scale: 0.86 },
+  ],
+  parliament: [{ model: 'gov_parliament', p: 0, q: -3 }],
+  office: [{ model: 'gov_office', p: 0, q: -2 }],
+  bank: [{ model: 'gov_bank', p: 0, q: -1 }],
+  finance: [{ model: 'gov_finance', p: 0, q: -3 }],
+  revenue: [{ model: 'gov_revenue', p: 0, q: -3 }],
+  court: [{ model: 'gov_court', p: 0, q: -3 }],
+  defence: [{ model: 'gov_defence', p: 0, q: 0 }],
+}
+
+/** How each bridge model is stretched over the river. deck: height of its road. inner: room between the railings. tile: best length of one piece. */
+const BRIDGES: Partial<Record<Kind, { long: number; deck: number; inner: number; room: number; tile?: number; tall: [number, number] }>> = {
+  bridge_beam: { long: 40, deck: 33, inner: 25.4, room: 0.4, tile: 25, tall: [0.5, 0.42] },
+  bridge_arch: { long: 20, deck: 6.8, inner: 5.4, room: 0.4, tile: 46, tall: [1.75, 1.6] },
+  bridge_truss: { long: 76, deck: 1, inner: 5.7, room: 1, tall: [1.9, 1.5] },
+  bridge_cable: { long: 328, deck: 5.7, inner: 34, room: 0.6, tall: [0.52, 0.42] },
+  bridge_susp: { long: 443, deck: 29.4, inner: 21.6, room: 0.4, tall: [0.52, 0.42] },
+}
+
+export const modelsOf = (kind: Kind) => (isBridge(kind) ? [kind as string] : [...new Set((PARTS[kind] ?? []).map((p) => p.model))])
+
+/** Everything that stands on the ground of something the player built. */
+export function piecesOf(placed: Placed, land: Relief, crossing?: Crossing): Piece[] {
+  const kind = placed.kind as Kind
+  if (isBridge(kind)) return crossing ? bridgePieces(kind, crossing) : []
+  const [c, s] = [Math.cos(placed.turn), Math.sin(placed.turn)]
+  const level = siteLevel(placed, land)
+  return (PARTS[kind] ?? []).map(({ model, p, q, turn = 0, y = 0, scale = 1 }) => ({
+    model,
+    x: placed.x + p * c + q * s,
+    y: level + y,
+    z: placed.z - p * s + q * c,
+    turn: placed.turn + turn,
+    stretch: [scale, scale, scale],
+  }))
+}
+
+function bridgePieces(kind: Kind, crossing: Crossing): Piece[] {
+  const b = BRIDGES[kind]!
+  const { a, b: end, banks, main } = crossing
+  const half = crossing.roads[0].half
+  const whole = Math.hypot(end[0] - a[0], end[1] - a[1])
+  // A little onto the land on both sides.
+  const [t0, t1] = [Math.max(0, banks[0] - 7 / whole), Math.min(1, banks[1] + 7 / whole)]
+  const length = whole * (t1 - t0)
+  const count = b.tile ? Math.max(1, Math.round(length / b.tile)) : 1
+  const tall = b.tall[main ? 0 : 1]
+  const turn = -Math.atan2(end[1] - a[1], end[0] - a[0])
+  return Array.from({ length: count }, (_, n) => {
+    const t = t0 + ((n + 0.5) / count) * (t1 - t0)
+    return {
+      model: kind,
+      x: a[0] + (end[0] - a[0]) * t,
+      y: BRIDGE_HEIGHT - 0.1 - b.deck * tall,
+      z: a[1] + (end[1] - a[1]) * t,
+      turn,
+      stretch: [length / count / b.long, tall, (half * 2 + b.room) / b.inner],
+    }
+  })
+}
+
+/** Small trees around government buildings, in metres from the middle. */
+export function siteTrees(kind: Kind): [number, number][] {
+  if (BUILDS[kind].group !== 'government') return []
+  const [w, d] = BUILDS[kind].size!
+  const list: [number, number][] = []
+  for (let p = -w / 2 + 5; p <= w / 2 - 5; p += 9) if (Math.abs(p) > 13) list.push([p, d / 2 - 2.6])
+  for (const side of [-1, 1]) for (let q = -d / 2 + 6; q < d / 2 - 10; q += 11) list.push([side * (w / 2 - 2.2), q])
+  return list
+}
+
+const RUNWAY = -58
+/** Where the runway is, for the plane that lands and starts there. */
+export function flightAt(airport: Placed, land: Relief, time: number) {
+  const level = siteLevel(airport, land)
+  const [c, s] = [Math.cos(airport.turn), Math.sin(airport.turn)]
+  const t = time % 96
+  // One round: it comes in from the left, lands, turns around, and flies away to the left again.
+  let [p, y, tilt, facing] = [0, 0, 0, 1]
+  if (t < 26) {
+    const k = t / 26
+    p = -2700 + 2480 * k
+    y = 190 * (1 - k) ** 1.15
+    tilt = 0.05
+  } else if (t < 39) {
+    const k = (t - 26) / 13
+    p = -220 + 465 * (1 - (1 - k) ** 2)
+    tilt = 0.05 * Math.max(0, 1 - k * 4)
+  } else if (t < 47) {
+    p = 245
+    facing = Math.cos(((t - 39) / 8) * Math.PI)
+  } else if (t < 60) {
+    const k = (t - 47) / 13
+    p = 245 - 400 * k ** 2
+    facing = -1
+    tilt = 0.14 * Math.max(0, k * 5 - 4)
+  } else if (t < 88) {
+    const k = (t - 60) / 28
+    p = -155 - 1720 * k - 1000 * k ** 2
+    y = 330 * k ** 1.25
+    tilt = 0.14 * (1 - k * 0.5)
+    facing = -1
+  } else return null
+  const angle = airport.turn + (Math.abs(facing) === 1 ? facing * HALF : Math.acos(facing) + HALF)
+  return { x: airport.x + p * c + RUNWAY * s, y: level + y, z: airport.z - p * s + RUNWAY * c, turn: angle, tilt }
+}

@@ -25,6 +25,11 @@ export class CameraMan {
   private fingers = new Map<number, { x: number; y: number }>()
   private keys = new Set<string>()
   private stop: (() => void)[] = []
+  /** A short press that did not move. */
+  onTap: (x: number, y: number) => void = () => {}
+  /** True when the finger takes hold of the preview instead of the land. */
+  onGrab: (x: number, y: number) => boolean = () => false
+  onPull: (x: number, y: number) => void = () => {}
 
   constructor(
     private element: HTMLElement,
@@ -44,6 +49,7 @@ export class CameraMan {
 
   private listen() {
     let turning = false
+    let press: { x: number; y: number; time: number; still: boolean; holds: boolean } | null = null
     this.on('contextmenu', (e) => e.preventDefault())
     this.on('pointerdown', (e) => {
       this.element.focus({ preventScroll: true })
@@ -51,13 +57,20 @@ export class CameraMan {
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       turning = e.button === 2 || e.button === 1 || e.shiftKey || e.ctrlKey
       if (e.button === 1) e.preventDefault()
+      press = this.fingers.size === 1 && !turning && !this.trip ? { x: e.clientX, y: e.clientY, time: performance.now(), still: true, holds: this.onGrab(e.clientX, e.clientY) } : null
     })
     this.on('pointermove', (e) => {
       const before = this.fingers.get(e.pointerId)
       if (!before || this.trip) return
       const after = { x: e.clientX, y: e.clientY }
+      if (press?.still) {
+        // Fingers are never quite still.
+        if (Math.hypot(after.x - press.x, after.y - press.y) < (e.pointerType === 'mouse' ? 4 : 9)) return
+        press.still = false
+      }
       if (this.fingers.size === 1) {
         if (turning) this.rotate(-(after.x - before.x) * 0.006, (after.y - before.y) * 0.005)
+        else if (press?.holds) this.onPull(after.x, after.y)
         else this.drag(before, after)
       } else if (this.fingers.size === 2) {
         const other = [...this.fingers].find(([k]) => k !== e.pointerId)![1]
@@ -72,7 +85,11 @@ export class CameraMan {
       }
       this.fingers.set(e.pointerId, after)
     })
-    const up = (e: PointerEvent) => this.fingers.delete(e.pointerId)
+    const up = (e: PointerEvent) => {
+      this.fingers.delete(e.pointerId)
+      if (e.type === 'pointerup' && press?.still && performance.now() - press.time < 600) this.onTap(e.clientX, e.clientY)
+      press = null
+    }
     this.on('pointerup', up)
     this.on('pointercancel', up)
     this.on('wheel', (e) => {

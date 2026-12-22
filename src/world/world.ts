@@ -1,17 +1,21 @@
 import * as THREE from 'three'
 import { CITY_VIEW } from '../game/balance'
-import { cityRelief, wideRelief, type Relief } from '../game/cityLand'
-import { carCount, growCity, planCity, TREE_MODELS, type Building, type Growth, type Plan, type Quarter, type Tree } from '../game/cityPlan'
-import type { City } from '../game/game'
+import { BUILDS, isBridge, type Kind } from '../game/builds'
+import { cityGround, wideRelief, type Relief } from '../game/cityLand'
+import { RAIL_HALF, railPath, siteShape, TRACK_OFF, type Shape } from '../game/cityLines'
+import { carCount, growCity, insideShape, planCity, strip, TREE_MODELS, type Building, type Growth, type Plan, type Quarter, type Tree } from '../game/cityPlan'
+import type { City, Placed } from '../game/game'
 import { clamp, hash } from '../game/noise'
+import { settle, suggest, type PlaceCheck } from '../game/place'
 import { CameraMan, type Look } from './camera'
 import { farBuilding, farTrees } from './far'
-import { bridgeGeometry, landMeshes, markGeometry, padGeometry, roadGeometry, roadHeights, roadSides, waterMesh } from './ground'
+import { BRIDGE_HEIGHT, landMeshes, markGeometry, padGeometry, railGeometry, roadGeometry, roadHeights, roadSides, siteGeometry, siteLevel, waterMesh } from './ground'
 import { Copies } from './instances'
 import { Library, type Model } from './library'
-import { buildingMaterial, farBuildingMaterial, farTreeMaterial, groundMaterial, leafMaterial, markMaterial, padMaterial, roadMaterial, shared, waterMaterial } from './materials'
+import { buildingMaterial, farBuildingMaterial, farTreeMaterial, frameMaterial, groundMaterial, leafMaterial, markMaterial, padMaterial, railMaterial, roadMaterial, shared, siteMaterial, waterMaterial } from './materials'
 import { QUALITY, type Quality, type Settings } from './quality'
 import { freeTest, wildTrees, woods } from './scatter'
+import { flightAt, isFrame, modelsOf, piecesOf, siteTrees, type Piece } from './sites'
 import { clockTimes, shortestWay, Sky } from './sky'
 import { Traffic } from './traffic'
 
@@ -24,11 +28,12 @@ export interface Label {
 }
 
 const CARS = 9
-const ORDER = ['port', 'airport', 'station', 'rail']
-const LABELS = { rail: 'Railway line', station: 'Station', airport: 'Airport', port: 'Port' }
+/** Names on the screen at the same time. */
+export const TAGS = 14
 /** The same model looks a little different from house to house. */
 const TINTS = [[1, 1, 1], [1.1, 1, 0.86], [0.94, 0.99, 1.06], [1.08, 0.94, 0.84], [1.04, 1.04, 0.98]]
 const HOUSE_TINTS = [[1, 1, 1], [1.12, 1, 0.8], [1.1, 0.86, 0.74], [0.86, 1, 0.84], [1.15, 1.12, 1.02], [0.8, 0.92, 1.08]]
+const white = new THREE.Color('#ffffff')
 const pause = () => new Promise((r) => setTimeout(r))
 
 /** One thing that stands somewhere: a building, tree, lamp or car. */
@@ -44,10 +49,20 @@ interface Standing {
 
 interface BuildingKit {
   lods: Copies[][]
-  far: Copies
+  /** Frames have none, because light shines through them. */
+  far: Copies | null
   radius: number
   height: number
 }
+
+/** What the player is about to build. */
+export interface Preview {
+  kind: Kind
+  placed: Placed | null
+  check: PlaceCheck
+}
+
+const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z)
 
 /** The 3D city. Everything it makes is thrown away by dispose(). */
 export class CityWorld {
@@ -63,6 +78,14 @@ export class CityWorld {
   private trash: { dispose: () => void }[] = []
   private kits = new Map<string, BuildingKit>()
   private buildings = new Map<string, Building & Standing>()
+  private pieces: (Piece & Standing)[] = []
+  private plane: THREE.Group | null = null
+  private lands: THREE.Mesh[] = []
+  private sites!: THREE.Mesh
+  private rail!: THREE.Mesh
+  /** The city that the streets were planned for. */
+  private planned: City
+  private preview: (Preview & { more: number; models: THREE.Group; marks: THREE.Mesh; others: THREE.Mesh | null; hidden: Set<string> }) | null = null
   private trees: (Tree & Standing)[] = []
   private wild: Tree[] = []
   private treeKit: { near: Copies[][][]; far: Copies; sizes: THREE.Vector3[] } | null = null
@@ -72,7 +95,7 @@ export class CityWorld {
   private lampDots!: THREE.Points
   private carKit: Copies[][][] = []
   private carShade!: Copies
-  private materials!: { painted: THREE.Material; leaves: Map<THREE.Texture | null, THREE.Material>; textured: Map<THREE.Texture | null, THREE.Material> }
+  private materials!: { frames: Map<THREE.Texture | null, THREE.Material>; ground: THREE.Material; painted: THREE.Material; leaves: Map<THREE.Texture | null, THREE.Material>; textured: Map<THREE.Texture | null, THREE.Material> }
   private roads!: THREE.Mesh
   private pads!: THREE.Mesh
   private padMemory = new Map<Quarter, { position: Float32Array; pad: Float32Array }>()
@@ -89,9 +112,14 @@ export class CityWorld {
   dayTime: DayTime = 'auto'
   /** Called after each picture, for the labels on the screen. */
   onFrame: (labels: Label[]) => void = () => {}
+  /** The preview moved, or is gone. */
+  onPreview: (preview: Preview | null) => void = () => {}
+  /** The player tapped something that they built, or something else. */
+  onChoose: (placed: Placed | null) => void = () => {}
   /** Pictures per second, and what the graphics card had to do. */
   stats = { fps: 0, calls: 0, triangles: 0 }
   private watcher: ResizeObserver
+  private size = { width: 1, height: 1 }
 
   constructor(
     private box: HTMLElement,
@@ -109,10 +137,14 @@ export class CityWorld {
     this.renderer.toneMappingExposure = 0.95
     this.renderer.info.autoReset = false
     this.library = new Library(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), this.settings.texture)
-    this.land = cityRelief(city.x, city.z)
+    this.land = cityGround(city)
     this.plan = planCity(city, this.land)
+    this.planned = city
     this.traffic = new Traffic(this.land, this.plan, CARS)
-    this.man = new CameraMan(box, this.land, 3 * CITY_VIEW.metresPerUnit + 300, start)
+    this.man = new CameraMan(box, this.land, 3 * CITY_VIEW.metresPerUnit + 700, start)
+    this.man.onTap = (x, y) => this.tap(x, y)
+    this.man.onGrab = (x, y) => this.holds(x, y)
+    this.man.onPull = (x, y) => (this.pull = { x, y })
     this.watcher = new ResizeObserver(() => this.resize())
     this.watcher.observe(box)
     this.resize()
@@ -126,6 +158,7 @@ export class CityWorld {
   private resize() {
     const { width, height } = this.box.getBoundingClientRect()
     if (!width || !height) return
+    this.size = { width, height }
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.settings.pixels))
     this.renderer.setSize(width, height, false)
     this.composer?.setSize(width, height)
@@ -157,7 +190,7 @@ export class CityWorld {
       step(Promise.all(TREE_MODELS.map((n) => library.model(n)))),
       step(library.model('street_light')),
       step(Promise.all(Array.from({ length: CARS }, (_, n) => library.model(`cars:${n}`)))),
-      ...[...new Set(first.buildings.map((b) => b.model))].map((n) => step(library.model(n))),
+      ...[...new Set([...first.buildings.map((b) => b.model), ...this.city.placed.flatMap((p) => modelsOf(p.kind as Kind))])].map((n) => step(library.model(n))),
     ] as [Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<Awaited<ReturnType<typeof Sky.load>>>, Promise<Model[]>, Promise<Model>, Promise<Model[]>])
     if (this.stopped) return
 
@@ -173,7 +206,9 @@ export class CityWorld {
     const wide = wideRelief(this.city.x, this.city.z)
     await pause()
     const hole = land.half
-    const lands = [...landMeshes(land, woods(land, plan), ground, 8), ...landMeshes(wide, woods(wide, null), ground, 5, hole, 5)]
+    this.lands = landMeshes(land, woods(land, plan), ground, 8)
+    for (const m of this.lands) scene.add(m)
+    const lands = landMeshes(wide, woods(wide, null), ground, 5, hole, 5)
     const waters = [waterMesh(land, water), waterMesh(wide, water, hole)].filter((m) => m !== null)
     for (const m of [...lands, ...waters]) {
       this.keep(m.geometry)
@@ -181,33 +216,26 @@ export class CityWorld {
     }
 
     // Roads and built ground
-    const stone = this.keep(new THREE.MeshStandardMaterial({ color: '#a9a59b', roughness: 0.9, flatShading: true }))
-    const bridge = bridgeGeometry(land, plan)
-    if (bridge) {
-      const m = new THREE.Mesh(this.keep(bridge), stone)
-      m.castShadow = m.receiveShadow = true
-      scene.add(m)
-    }
     this.roads = new THREE.Mesh(new THREE.BufferGeometry(), this.keep(roadMaterial(asphalt)))
     this.pads = new THREE.Mesh(new THREE.BufferGeometry(), this.keep(padMaterial({ grass, pavers, concrete })))
+    this.sites = new THREE.Mesh(new THREE.BufferGeometry(), this.keep(siteMaterial({ grass, pavers, concrete, asphalt })))
+    this.rail = new THREE.Mesh(new THREE.BufferGeometry(), this.keep(railMaterial({ rock, asphalt }, TRACK_OFF)))
     this.roads.renderOrder = -1
-    for (const m of [this.roads, this.pads]) {
+    for (const m of [this.roads, this.pads, this.sites, this.rail]) {
       m.receiveShadow = true
       m.frustumCulled = false
       scene.add(m)
     }
-    const marks = new THREE.Mesh(this.keep(markGeometry(land, plan.zones)), this.keep(markMaterial()))
-    marks.renderOrder = 3
-    scene.add(marks)
     await pause()
 
     // Things that stand on it
-    this.materials = { painted: this.keep(buildingMaterial(null)), leaves: new Map(), textured: new Map() }
+    this.materials = { ground, frames: new Map(), painted: this.keep(buildingMaterial(null)), leaves: new Map(), textured: new Map() }
     this.makeTrees(trees)
     this.makeCars(cars)
     this.makeLamps(lamp)
     this.wild = wildTrees(land, plan, settings.trees)
     this.apply(first, false)
+    this.placeThings(false)
     this.grown.population = this.city.population
 
     if (settings.effects) await this.makeEffects()
@@ -251,10 +279,16 @@ export class CityWorld {
     return m
   }
 
-  private wallCover(map: THREE.Texture | null, gain: number) {
+  private wallCover(map: THREE.Texture | null, gain: number, holes: boolean) {
     if (!map) return this.materials.painted
     let m = this.materials.textured.get(map)
-    if (!m) this.materials.textured.set(map, (m = this.keep(buildingMaterial(map, gain))))
+    if (!m) this.materials.textured.set(map, (m = this.keep(buildingMaterial(map, gain, holes))))
+    return m
+  }
+
+  private frameCover(map: THREE.Texture | null, gain: number) {
+    let m = this.materials.frames.get(map)
+    if (!m) this.materials.frames.set(map, (m = this.keep(frameMaterial(map, map ? Math.min(gain, 1.6) : 1))))
     return m
   }
 
@@ -302,12 +336,26 @@ export class CityWorld {
     this.scene.add(this.lampDots)
   }
 
+  private kit(name: string) {
+    let kit = this.kits.get(name)
+    if (!kit) this.kits.set(name, (kit = this.makeBuildingKit(this.library.get(name)!)))
+    return kit
+  }
+
   private makeBuildingKit(model: Model): BuildingKit {
+    if (isFrame(model.name)) {
+      return {
+        lods: model.lods.map((parts) => parts.map((p) => this.keep(new Copies(this.scene, p.geometry, this.frameCover(p.map, model.gain), { shadow: true, receive: true, tint: true }, 4)))),
+        far: null,
+        radius: model.size.length() / 2,
+        height: model.size.y,
+      }
+    }
     const far = farBuilding(this.renderer, model)
     this.keep(far.target)
     this.keep(far.geometry)
     return {
-      lods: model.lods.map((parts) => parts.map((p) => this.keep(new Copies(this.scene, p.geometry, this.wallCover(p.map, model.gain), { shadow: true, receive: true, tint: true }, 16)))),
+      lods: model.lods.map((parts) => parts.map((p) => this.keep(new Copies(this.scene, p.geometry, this.wallCover(p.map, model.gain, p.holes), { shadow: true, receive: true, tint: true }, 16)))),
       far: this.keep(new Copies(this.scene, far.geometry, this.keep(farBuildingMaterial(far.target.texture, model.gain)), { shadow: true, receive: true, tint: true }, 16)),
       radius: model.size.length() / 2,
       height: model.size.y,
@@ -315,7 +363,7 @@ export class CityWorld {
   }
 
   /** Show this state of the city. New buildings rise out of the ground. */
-  private apply(growth: Growth, rise: boolean) {
+  private apply(growth: Growth, rise: boolean, moved = false) {
     const { land, plan } = this
     const now = performance.now()
     const m = new THREE.Matrix4()
@@ -325,19 +373,18 @@ export class CityWorld {
     const buildings = new Map<string, Building & Standing>()
     for (const b of growth.buildings) {
       const before = this.buildings.get(b.id)
-      if (before) {
+      if (before && !moved) {
         buildings.set(b.id, before)
         continue
       }
-      if (!this.kits.has(b.model)) this.kits.set(b.model, this.makeBuildingKit(this.library.get(b.model)!))
-      const kit = this.kits.get(b.model)!
+      const kit = this.kit(b.model)
       const size = this.library.get(b.model)!.size
       const [c, s] = [Math.cos(b.turn), Math.sin(b.turn)]
       const [w, d] = [(size.x / 2) * b.scale, (size.z / 2) * b.scale]
       const feet = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([p, q]) => land.height(b.x + p * c + q * s, b.z - p * s + q * c))
       const y = Math.min(...feet) + 0.27
       m.makeRotationY(b.turn).scale(new THREE.Vector3(b.scale, b.scale, b.scale)).setPosition(b.x, y, b.z)
-      buildings.set(b.id, { ...b, matrix: new Float32Array(m.elements), y, radius: kit.radius * b.scale, born: rise ? now + hash(b.x, b.z, 1) * 900 : 0 })
+      buildings.set(b.id, { ...b, matrix: new Float32Array(m.elements), y, radius: kit.radius * b.scale, born: before ? before.born : rise ? now + hash(b.x, b.z, 1) * 900 : 0 })
     }
     if (rise) this.rising = now + 3200
     this.buildings = buildings
@@ -345,7 +392,10 @@ export class CityWorld {
     if (!old || old.roads.size !== growth.roads.size) {
       this.roads.geometry.dispose()
       this.roads.geometry = roadGeometry(land, plan, growth.roads)
-      }
+      this.rail.geometry.dispose()
+      this.rail.geometry = plan.rail ? railGeometry(plan.rail, this.levelCrossings(growth)) : new THREE.BufferGeometry()
+      this.rail.visible = !!plan.rail
+    }
     this.traffic.setRoads(growth)
     this.traffic.setCount(carCount(this.city.population))
     this.pads.geometry.dispose()
@@ -353,7 +403,12 @@ export class CityWorld {
     this.placeLamps(growth)
 
     const free = freeTest(plan, growth)
-    const all = [...growth.trees, ...this.wild.filter((t) => free(t.x, t.z))]
+    const gardens = plan.sites.flatMap((site): Tree[] => {
+      const { x, z, turn } = site.placed
+      const [c, s] = [Math.cos(turn), Math.sin(turn)]
+      return siteTrees(site.kind).map(([p, q], n) => ({ x: x + p * c + q * s, z: z - p * s + q * c, kind: 0, size: 0.62 + hash(n, x) * 0.12 }))
+    })
+    const all = [...growth.trees, ...gardens, ...this.wild.filter((t) => free(t.x, t.z))]
     this.trees = all.map((t) => {
       const y = land.height(t.x, t.z) + 0.05
       m.makeRotationY(hash(Math.round(t.x * 3), Math.round(t.z * 3), 6) * 6.283).scale(new THREE.Vector3(t.size, t.size, t.size)).setPosition(t.x, y, t.z)
@@ -363,12 +418,63 @@ export class CityWorld {
     this.shadowAt.x = 1e9
   }
 
+  /** Where roads cross the railway line: middle and half width. */
+  private levelCrossings(growth: Growth) {
+    const { rail, roads, at } = this.plan
+    const { blockLong: BU, blockShort: BV } = CITY_VIEW
+    const spots = new Map<string, [number, number, number]>()
+    for (const road of roads) {
+      if (!rail || !growth.roads.has(road.id) || road.id[0] === rail.line[0] || road.id.startsWith('way')) continue
+      for (const node of [road.a, road.b]) {
+        const [i, j] = node.split(',').map(Number)
+        if ((rail.along ? j : i) === rail.n) spots.set(node, [...at(i * BU, j * BV), road.half])
+      }
+    }
+    return [...spots.values()]
+  }
+
+  private standing(piece: Piece, born: number): Piece & Standing {
+    const kit = this.kit(piece.model)
+    const m = new THREE.Matrix4().makeRotationY(piece.turn).scale(new THREE.Vector3(...piece.stretch)).setPosition(piece.x, piece.y, piece.z)
+    return { ...piece, matrix: new Float32Array(m.elements), radius: kit.radius * Math.max(...piece.stretch), born }
+  }
+
+  /** Put up everything the player built. New things rise like houses. */
+  private placeThings(rise: boolean) {
+    const { land, plan, city } = this
+    const old = new Set(this.pieces.map((p) => `${p.model} ${p.x}`))
+    const now = performance.now()
+    this.pieces = city.placed.flatMap((p) => piecesOf(p, land, plan.crossings.find((c) => c.built && c.id === p.line)).map((piece) => this.standing(piece, rise && !old.has(`${piece.model} ${piece.x}`) ? now : 0)))
+    this.sites.geometry.dispose()
+    this.sites.geometry = siteGeometry(land, plan.sites)
+    this.sites.visible = plan.sites.length > 0
+    if (this.plane) this.scene.remove(this.plane)
+    this.plane = null
+    if (plan.sites.some((s) => s.kind === 'airport')) {
+      const model = this.library.get('plane')!
+      this.plane = new THREE.Group()
+      this.plane.matrixAutoUpdate = false
+      for (const p of model.lods[0]) this.plane.add(new THREE.Mesh(p.geometry, this.frameCover(p.map, model.gain)))
+      this.scene.add(this.plane)
+    }
+  }
+
+  private fly() {
+    const airport = this.plan.sites.find((s) => s.kind === 'airport')
+    if (!this.plane || !airport) return
+    const at = flightAt(airport.placed, this.land, shared.time.value)
+    this.plane.visible = !!at
+    if (!at) return
+    this.plane.matrix.makeRotationY(at.turn).multiply(new THREE.Matrix4().makeRotationX(-at.tilt)).setPosition(at.x, at.y, at.z)
+    this.plane.matrixWorldNeedsUpdate = true
+  }
+
   private placeLamps(growth: Growth) {
     const m = new THREE.Matrix4()
     this.lamps = []
     const built = new Set([...growth.ground.keys()].map((q) => q.block.id))
     for (const road of this.plan.roads) {
-      if (!growth.roads.has(road.id) || (!road.bridge && !road.beside.some((b) => built.has(b)))) continue
+      if (!growth.roads.has(road.id) || (road.bridge ? !/beam|arch/.test(road.bridge) : !road.id.startsWith('way') && !road.beside.some((b) => built.has(b)))) continue
       const heights = roadHeights(this.land, road)
       const sides = roadSides(road)
       const spots = road.main ? [[2, 1], [4, -1], [6, 1], [8, -1]] : [[3, 1], [7, -1]]
@@ -387,36 +493,257 @@ export class CityWorld {
     this.lampDots.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(place, 3))
   }
 
-  /** The city got more people, or more land. */
+  /** The city got more people, more land, or something new from the player. */
   async update(city: City) {
-    const land = city.radius !== this.city.radius
     this.city = city
     const now = performance.now()
+    const planned = this.planned
+    const again = city !== planned && !sameThings(city, planned)
     const enough = Math.abs(city.population / Math.max(1, this.grown.population) - 1) > 0.004 && now > this.grown.waiting
-    if (this.grown.busy || !this.growth || (!land && !enough)) return
+    if (this.grown.busy || !this.growth || (!again && !enough)) return
     this.grown.busy = true
     this.grown.waiting = now + 2500
-    if (land) {
-      this.plan = planCity(city, this.land)
-      this.traffic = new Traffic(this.land, this.plan, CARS)
-      this.padMemory.clear()
-    }
-    const next = growCity(this.plan, city.population, city.seed)
-    const changed = land || next.ground.size !== this.growth.ground.size || next.buildings.length !== this.growth.buildings.length || next.buildings.some((b) => !this.buildings.has(b.id))
-    this.grown.population = city.population
-    if (changed) {
-      try {
-        await Promise.all([...new Set(next.buildings.map((b) => b.model))].map((n) => this.library.model(n)))
-        if (!this.stopped) {
-          if (land) this.growth = null
-          this.apply(next, true)
-        }
-      } catch {
-        // No connection just now. The next growth tries again.
-        this.grown.population = 0
+    try {
+      if (again) await Promise.all(city.placed.flatMap((p) => modelsOf(p.kind as Kind)).map((n) => this.library.model(n)))
+      if (this.stopped) return
+      const land = city.radius !== planned.radius
+      const things = again && city.placed !== planned.placed
+      if (things) this.land.level(city)
+      const plan = again ? planCity(city, this.land) : this.plan
+      const next = growCity(plan, city.population, city.seed)
+      const changed = again || next.ground.size !== this.growth.ground.size || next.buildings.length !== this.growth.buildings.length || next.buildings.some((b) => !this.buildings.has(b.id))
+      if (changed) await Promise.all([...new Set(next.buildings.map((b) => b.model))].map((n) => this.library.model(n)))
+      if (this.stopped) return
+      this.grown.population = city.population
+      if (again) {
+        this.plan = plan
+        this.planned = city
+        this.traffic = new Traffic(this.land, plan, CARS)
+        this.padMemory.clear()
+        this.growth = null
+        this.wild = wildTrees(this.land, plan, this.settings.trees)
       }
+      if (things) {
+        this.replaceLand()
+        this.placeThings(true)
+      }
+      if (changed) this.apply(next, true, things || land)
+    } catch {
+      // No connection just now. The next growth tries again.
+      this.grown.population = 0
+    } finally {
+      this.grown.busy = false
     }
-    this.grown.busy = false
+  }
+
+  private replaceLand() {
+    for (const m of this.lands) {
+      this.scene.remove(m)
+      m.geometry.dispose()
+    }
+    this.lands = landMeshes(this.land, woods(this.land, this.plan), this.materials.ground, 8)
+    for (const m of this.lands) this.scene.add(m)
+  }
+
+  // Building something
+
+  /** Everything the placing rules need. */
+  private get ground() {
+    return { city: this.city, land: this.land, plan: this.plan, growth: this.growth! }
+  }
+
+  /** Show a preview at a good place. */
+  async startPlacing(kind: Kind) {
+    this.stopPlacing()
+    await Promise.all(modelsOf(kind).map((n) => this.library.model(n)))
+    if (this.stopped || !this.growth) return
+    const { x, z } = this.man.now
+    const found = suggest(this.ground, kind, x, z)
+    if (!found) {
+      this.onPreview({ kind, placed: null, check: { ok: false, text: NOWHERE[kind] ?? 'There is no place for this here.', cost: 0, moved: 0 } })
+      return
+    }
+    this.showPreview(kind, found.placed, found.check, found.more)
+    const size = BUILDS[kind].size
+    const distance = size ? 90 + Math.hypot(...size) * 1.75 : kind === 'rail' ? this.plan.radius * 2.6 : 330
+    const upright = this.box.clientWidth < this.box.clientHeight
+    const { turn } = this.man.now
+    const middle = kind === 'rail' ? { x: 0, z: 0 } : found.placed
+    // The card at the bottom hides a part of the picture, so look a little nearer.
+    const near = distance * (upright ? 0.2 : 0.08)
+    await this.man.fly({ x: middle.x + Math.sin(turn) * near, z: middle.z + Math.cos(turn) * near, turn, tilt: 0.78, distance: distance * (upright ? 1.25 : 1) }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 900)
+  }
+
+  turnPlacing(step: number) {
+    const p = this.preview
+    if (!p?.placed) return
+    this.movePreview(p.placed.x, p.placed.z, p.more + step, 90)
+  }
+
+  stopPlacing() {
+    this.pull = null
+    if (!this.preview) return
+    this.clearPreview()
+    this.preview = null
+    this.sorted = 0
+    this.shadowAt.x = 1e9
+    this.onPreview(null)
+  }
+
+  private clearPreview(all = true) {
+    const p = this.preview
+    if (!p) return
+    for (const m of [p.marks, p.others]) {
+      if (!m) continue
+      this.scene.remove(m)
+      m.geometry.dispose()
+      ;(m.material as THREE.Material).dispose()
+    }
+    if (!all) return
+    this.scene.remove(p.models)
+    const covers = new Set(p.models.children.map((m) => (m as THREE.Mesh).material as THREE.Material))
+    covers.forEach((m) => m.dispose())
+  }
+
+  private movePreview(x: number, z: number, more: number, reach = 45) {
+    const p = this.preview
+    if (!p) return
+    const next = settle(this.ground, p.kind, x, z, more, reach)
+    if (next) this.showPreview(p.kind, next.placed, next.check, more)
+  }
+
+  private showPreview(kind: Kind, placed: Placed, check: PlaceCheck, more: number) {
+    const old = this.preview
+    this.clearPreview(false)
+    const { land, plan } = this
+    const color = check.ok ? '#3fe06a' : '#ff4632'
+    const shapes: Shape[] = []
+    const crossing = plan.crossings.find((c) => c.id === placed.line)
+    if (kind === 'rail') {
+      const path = railPath(this.city, plan, land, placed.line!)
+      if (path) shapes.push(ribbon(path.points, RAIL_HALF - 3))
+    } else if (crossing) shapes.push(strip(crossing.a, crossing.b, crossing.roads[0].half))
+    else shapes.push(siteOutline(placed, BUILDS[kind].size!))
+    const paint = (list: Shape[], ink: string, up: number) => {
+      const m = new THREE.Mesh(markGeometry(land, list, up), markMaterial(ink))
+      m.renderOrder = 3
+      m.frustumCulled = false
+      this.scene.add(m)
+      return m
+    }
+    const marks = paint(shapes, color, crossing ? BRIDGE_HEIGHT : 0.6)
+    // Other places where this bridge could stand.
+    const free = isBridge(kind) ? plan.crossings.filter((c) => !c.built && c !== crossing).map((c) => strip(c.a, c.b, c.roads[0].half)) : []
+    const others = free.length ? paint(free, '#ffe9a8', BRIDGE_HEIGHT) : null
+
+    const pieces = piecesOf(placed, land, crossing)
+    const same = old?.kind === kind && old.models.userData.pieces === pieces.length
+    const models = same ? old.models : this.ghosts(pieces)
+    models.children.forEach((mesh) => {
+      const piece = pieces[mesh.userData.piece]
+      mesh.position.set(piece.x, piece.y, piece.z)
+      mesh.rotation.y = piece.turn
+      mesh.scale.set(...piece.stretch)
+      const cover = (mesh as THREE.Mesh).material as THREE.MeshStandardMaterial
+      cover.emissive.set(color)
+      cover.color.set(color).lerp(white, 0.35).multiplyScalar(cover.userData.gain)
+    })
+    if (old && !same) this.scene.remove(old.models)
+    this.scene.add(models)
+    const hidden = new Set(check.away)
+    if (!old || hidden.size || old.hidden.size) {
+      this.sorted = 0
+      this.shadowAt.x = 1e9
+    }
+    this.preview = { kind, placed, check, more, models, marks, others, hidden }
+    this.onPreview({ kind, placed, check })
+  }
+
+  /** The models of the preview. They only move and change colour while the player looks for a place. */
+  private ghosts(pieces: Piece[]) {
+    const models = new THREE.Group()
+    models.userData.pieces = pieces.length
+    const covers = new Map<THREE.Texture | null, THREE.Material>()
+    pieces.forEach((piece, n) => {
+      const model = this.library.get(piece.model)!
+      for (const part of model.lods[0]) {
+        // Steel in its own strong colour would hide the green or red.
+        const map = isFrame(piece.model) ? null : part.map
+        let cover = covers.get(map)
+        if (!cover) {
+          cover = new THREE.MeshStandardMaterial({ map, flatShading: true, roughness: 0.8, side: THREE.DoubleSide, alphaTest: part.holes ? 0.4 : 0, emissiveIntensity: 0.16 })
+          cover.userData.gain = map ? model.gain : 0.8
+          covers.set(map, cover)
+        }
+        const mesh = new THREE.Mesh(part.geometry, cover)
+        mesh.receiveShadow = true
+        mesh.userData.piece = n
+        models.add(mesh)
+      }
+    })
+    return models
+  }
+
+  /** Where the finger is during a pull. One step for each picture is enough. */
+  private pull: { x: number; y: number } | null = null
+  private grip: [number, number] = [0, 0]
+
+  private ray(x: number, y: number) {
+    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect()
+    const from = this.man.camera.position
+    const to = new THREE.Vector3(((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2, 0.5).unproject(this.man.camera)
+    return { from, way: to.sub(from).normalize() }
+  }
+
+  /** The place on the ground or water under a point of the screen. */
+  private under(x: number, y: number): [number, number] | null {
+    const { from, way } = this.ray(x, y)
+    for (let t = 5; t < 6000; ) {
+      const [px, py, pz] = [from.x + way.x * t, from.y + way.y * t, from.z + way.z * t]
+      const above = py - Math.max(0, this.land.height(px, pz))
+      if (above < 0.3) return [px, pz]
+      t += Math.max(0.8, above * 0.6)
+    }
+    return null
+  }
+
+  /** The finger is on the preview when it touches its ground or its walls. */
+  private holds(x: number, y: number) {
+    const p = this.preview
+    if (!p?.placed) return false
+    const spot = this.under(x, y)
+    if (!spot) return false
+    const { from, way } = this.ray(x, y)
+    const near = p.kind === 'rail' ? this.touchesRail(railPath(this.city, this.plan, this.land, p.placed.line!)?.points, spot) : this.touches(p.placed, from, way)
+    this.grip = [p.placed.x - spot[0], p.placed.z - spot[1]]
+    return near
+  }
+
+  private touchesRail = (points: [number, number][] | undefined, [x, z]: [number, number]) => !!points?.some(([a, b]) => Math.hypot(a - x, b - z) < RAIL_HALF + 4)
+
+  private touches(p: Placed, from: THREE.Vector3, way: THREE.Vector3) {
+    const kind = p.kind as Kind
+    const crossing = this.plan.crossings.find((c) => c.id === p.line)
+    const shape = crossing ? strip(crossing.a, crossing.b, crossing.roads[0].half + 3) : siteOutline(p, BUILDS[kind].size!)
+    const height = Math.max(6, ...piecesOf(p, this.land, crossing).map((q) => (q.model === 'ship' || q.model === 'plane' ? 6 : this.library.get(q.model)!.size.y * q.stretch[1] * 0.8)))
+    const base = crossing ? BRIDGE_HEIGHT - 6 : siteLevel(p, this.land)
+    for (let t = 5; t < 4000; t += 2.5) {
+      const [x, y, z] = [from.x + way.x * t, from.y + way.y * t, from.z + way.z * t]
+      if (y < base - 1) return false
+      if (y < base + height && insideShape(shape, x, z)) return true
+    }
+    return false
+  }
+
+  private tap(x: number, y: number) {
+    const spot = this.under(x, y)
+    if (this.preview) {
+      if (spot) this.movePreview(...spot, this.preview.more)
+      return
+    }
+    const { from, way } = this.ray(x, y)
+    const found = this.city.placed.find((p) => p.kind !== 'rail' && this.touches(p, from, way)) ?? (spot && this.touchesRail(this.plan.rail?.points, spot) ? this.city.placed.find((p) => p.kind === 'rail') : undefined)
+    this.onChoose(found ?? null)
   }
 
   /** Put every thing into the right list: detailed, simple, far, or not at all. */
@@ -437,11 +764,13 @@ export class CityWorld {
     const away = (t: Standing) => Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z)
 
     for (const kit of this.kits.values()) {
-      kit.far.start()
+      kit.far?.start()
       kit.lods.forEach((l) => l.forEach((c) => c.start()))
     }
     const temp = new Float32Array(16)
+    const hidden = this.preview?.hidden
     for (const b of this.buildings.values()) {
+      if (hidden?.has(b.id)) continue
       const kit = this.kits.get(b.model)!
       // A camera inside a house sees through it.
       if (Math.hypot(b.x - eye.x, b.z - eye.z) < b.radius * (kit.height > 60 ? 0.55 : 0.8) + 4 && eye.y < b.y + kit.height + 3) continue
@@ -459,10 +788,29 @@ export class CityWorld {
       }
       if (d < settings.near * big) kit.lods[0].forEach((c) => c.add(matrix, 0, 0, color))
       else if (d < settings.middle * big) kit.lods[1].forEach((c) => c.add(matrix, 0, 0, color))
-      else kit.far.add(matrix, 0, 0, color)
+      else kit.far!.add(matrix, 0, 0, color)
+    }
+    for (const b of this.pieces) {
+      const kit = this.kits.get(b.model)!
+      if (kit.far && Math.hypot(b.x - eye.x, b.z - eye.z) < b.radius * 0.7 && eye.y < b.y + kit.height + 3) continue
+      if (!seen(b, near + kit.height)) continue
+      const big = clamp(b.radius / 30, 0.6, 2.2)
+      const d = away(b)
+      let matrix = b.matrix
+      if (b.born && now - b.born < 2200) {
+        temp.set(b.matrix)
+        const up = Math.max(0.01, 1 - (1 - clamp((now - b.born) / 2000)) ** 3)
+        temp[5] *= up
+        // Bridges rise out of the water with their road.
+        if (b.model.startsWith('bridge')) temp[13] = b.y + (1 - up) * -4
+        matrix = temp
+      }
+      if (d < settings.near * big) kit.lods[0].forEach((c) => c.add(matrix, 0, 0, TINTS[0]))
+      else if (d < settings.middle * big * (kit.far ? 1 : 1e3)) kit.lods.at(-1)!.forEach((c) => c.add(matrix, 0, 0, TINTS[0]))
+      else kit.far!.add(matrix, 0, 0, TINTS[0])
     }
     for (const kit of this.kits.values()) {
-      kit.far.finish()
+      kit.far?.finish()
       kit.lods.forEach((l) => l.forEach((c) => c.finish()))
     }
 
@@ -558,6 +906,12 @@ export class CityWorld {
       this.sortLater = false
     }
     this.drive(seconds)
+    this.fly()
+    if (this.pull && this.preview) {
+      const spot = this.under(this.pull.x, this.pull.y)
+      if (spot) this.movePreview(spot[0] + this.grip[0], spot[1] + this.grip[1], this.preview.more, 24)
+      this.pull = null
+    }
     // Also when the clock stands still, the last new people get their houses.
     if (!this.grown.busy && now > this.grown.waiting) this.update(this.city)
     this.renderer.info.reset()
@@ -570,20 +924,37 @@ export class CityWorld {
   }
   private sortLater = false
 
+  /** Names of what the player built. */
   private labels(): Label[] {
+    if (this.preview) return []
     const v = new THREE.Vector3()
-    const { width, height } = this.renderer.domElement.getBoundingClientRect()
-    const placed: Label[] = []
-    return [...this.plan.zones].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)).map((zone) => {
-      const [x, z] = zone.middle
-      v.set(x, Math.max(0, this.land.height(x, z)) + 14, z).project(this.man.camera)
-      const d = Math.hypot(this.man.camera.position.x - x, this.man.camera.position.z - z)
-      const label = { text: LABELS[zone.kind], x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, shown: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 0.95 && d < 2600 }
-      // Two labels never cover each other.
-      if (placed.some((p) => Math.abs(p.x - label.x) < 95 && Math.abs(p.y - label.y) < 28)) label.shown = false
-      if (label.shown) placed.push(label)
-      return label
+    const { width, height } = this.size
+    const eye = this.man.camera.position
+    const labels = this.names().slice(0, TAGS).map(({ text, x, y, z, far }) => {
+      v.set(x, y, z).project(this.man.camera)
+      const d = Math.hypot(eye.x - x, eye.z - z)
+      return { text, x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, d, shown: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 0.95 && d < far }
     })
+    // The nearest names first. Two never cover each other, and small screens show only a few.
+    const used: Label[] = []
+    for (const l of [...labels].sort((a, b) => a.d - b.d)) {
+      if (!l.shown) continue
+      l.shown = used.length < (width < 720 ? 5 : TAGS) && !used.some((p) => Math.abs(p.x - l.x) < 100 && Math.abs(p.y - l.y) < 28)
+      if (l.shown) used.push(l)
+    }
+    return labels
+  }
+
+  private nameList: { for: Plan; list: { text: string; x: number; y: number; z: number; far: number }[] } | null = null
+  private names() {
+    if (this.nameList?.for === this.plan) return this.nameList.list
+    const list = this.plan.sites.map((s) => {
+      const tall = Math.max(8, ...piecesOf(s.placed, this.land).map((p) => (p.model === 'ship' ? 0 : this.library.get(p.model)!.size.y)))
+      return { text: BUILDS[s.kind].name, x: s.placed.x, y: siteLevel(s.placed, this.land) + Math.min(tall, 45) + 5, z: s.placed.z, far: s.kind === 'airport' || s.kind === 'port' ? 2600 : 1300 }
+    })
+    for (const c of this.plan.crossings) if (c.built) list.push({ text: BUILDS[c.built].name, x: c.middle[0], y: BRIDGE_HEIGHT + 20, z: c.middle[1], far: 700 })
+    this.nameList = { for: this.plan, list }
+    return list
   }
 
   start() {
@@ -615,6 +986,8 @@ export class CityWorld {
     this.watcher.disconnect()
     this.man.dispose()
     this.composer?.dispose()
+    this.clearPreview()
+    for (const m of [...this.lands, this.sites, this.rail]) m?.geometry.dispose()
     this.trash.reverse().forEach((t) => t.dispose())
     this.roads?.geometry.dispose()
     this.pads?.geometry.dispose()
@@ -626,6 +999,26 @@ export class CityWorld {
     for (const m of [this.kits, this.buildings, this.padMemory]) m.clear()
     this.trees = this.wild = []
   }
+}
+
+const NOWHERE: Partial<Record<Kind, string>> = {
+  port: 'A port needs the sea. This city has no coast.',
+  station: 'Build a railway line first.',
+}
+
+/** The ground of a building as a strip from its back to its front. */
+const siteOutline = (p: Placed, [w, d]: [number, number]): Shape => siteShape(p.x, p.z, p.turn, w, d)
+
+/** A strip along a bent line. */
+function ribbon(points: [number, number][], half: number): Shape {
+  const side = (n: number): [number, number] => {
+    const [a, b] = [points[Math.max(0, n - 1)], points[Math.min(points.length - 1, n + 1)]]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return [(-(b[1] - a[1]) / l) * half, ((b[0] - a[0]) / l) * half]
+  }
+  const left = points.map(([x, z], n): [number, number] => [x + side(n)[0], z + side(n)[1]])
+  const right = points.map(([x, z], n): [number, number] => [x - side(n)[0], z - side(n)[1]])
+  return [...left, ...right.reverse()]
 }
 
 /** A round soft spot, white in the middle. */

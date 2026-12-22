@@ -83,3 +83,51 @@ export const LAND = {
   kmPerUnit: 2,
   plainHeight: 0.7,
 }
+
+/** What the player builds inside a city. */
+export interface BuildNumbers {
+  cost: number
+  /** Added to the cost for each metre of a bridge or railway line. */
+  perMetre?: number
+  /** Running cost in one day. */
+  upkeep: number
+  /** Money in one day, the same in every city. */
+  income?: number
+  /** Money in one day for each person in the city. */
+  perPerson?: number
+  /** Share by which the city grows faster. */
+  growth?: number
+  /** Share of extra tax in this city. */
+  tax?: number
+}
+
+export const BUILD = {
+  rail: { cost: 80, perMetre: 0.1, upkeep: 1 },
+  station: { cost: 100, upkeep: 1, growth: 0.05 },
+  airport: { cost: 1500, upkeep: 12, perPerson: 0.0035, growth: 0.1 },
+  port: { cost: 900, upkeep: 8, income: 40, perPerson: 0.001, growth: 0.05 },
+  bridge_beam: { cost: 60, perMetre: 1.6, upkeep: 1, growth: 0.04 },
+  bridge_arch: { cost: 80, perMetre: 2.2, upkeep: 1, income: 3, growth: 0.04 },
+  bridge_truss: { cost: 80, perMetre: 2, upkeep: 1.5, income: 2, growth: 0.04 },
+  bridge_cable: { cost: 150, perMetre: 3.4, upkeep: 2, income: 9, growth: 0.04 },
+  bridge_susp: { cost: 180, perMetre: 3.8, upkeep: 2.5, income: 11, growth: 0.04 },
+  parliament: { cost: 800, upkeep: 5, growth: 0.06 },
+  office: { cost: 400, upkeep: 3, growth: 0.04 },
+  bank: { cost: 600, upkeep: 4, growth: 0.05 },
+  finance: { cost: 450, upkeep: 3, growth: 0.03 },
+  revenue: { cost: 350, upkeep: 3, tax: 0.05 },
+  court: { cost: 500, upkeep: 3, growth: 0.03 },
+  defence: { cost: 600, upkeep: 5, growth: 0.03 },
+} satisfies Record<string, BuildNumbers>
+
+export const PLACING = {
+  /** For each building that has to make room. */
+  perMovedBuilding: 5,
+  /** Price of one metre of a bridge for a small road, compared with a main road. */
+  narrowBridge: 0.6,
+  /** Share of the price that comes back when something is taken away. */
+  refund: 0.5,
+  /** Largest difference in height on the ground of a building, and of an airport. */
+  steepest: 7,
+  steepestAirport: 15,
+}

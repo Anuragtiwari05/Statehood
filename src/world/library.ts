@@ -5,6 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 export interface Part {
   geometry: THREE.BufferGeometry
   leaves: boolean
+  /** Its picture has holes, as in railings and battlements. */
+  holes: boolean
   map: THREE.Texture | null
 }
 
@@ -16,6 +18,8 @@ export interface Model {
   /** Some photos of buildings are dark. Their colours are multiplied with this. */
   gain: number
 }
+
+const HOLES = new Set(['station', 'gov_office', 'gov_bank'])
 
 /** Loads models and pictures once, and can throw all of them away again. */
 export class Library {
@@ -94,7 +98,7 @@ export class Library {
         this.shrink(map)
       }
       const geometry = this.keep(plain(o.geometry as THREE.BufferGeometry, o.matrixWorld))
-      ;(lods[Number(match[2])] ??= []).push({ geometry, leaves: material.name === 'leaves', map })
+      ;(lods[Number(match[2])] ??= []).push({ geometry, leaves: material.name === 'leaves', holes: HOLES.has(file), map })
       this.trash.push(o.geometry, material)
       if (map) this.trash.push(map)
     })

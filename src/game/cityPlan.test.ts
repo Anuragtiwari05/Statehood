@@ -1,15 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import { CITY } from './balance'
-import { cityRelief } from './cityLand'
-import { growCity, insideShape, planCity } from './cityPlan'
-import { suggestSite } from './game'
+import { BUILDS, KINDS, whyNot, type Kind } from './builds'
+import { cityGround } from './cityLand'
+import { builtQuarters, growCity, insideShape, planCity } from './cityPlan'
+import { suggestSite, type City, type Placed } from './game'
+import { checkPlace, suggest, type Ground } from './place'
 
-const make = (x: number, z: number, radius = 1.5, seed = 12345, firstRadius = radius) => {
-  const land = cityRelief(x, z)
-  return { land, seed, plan: planCity({ x, z, radius, seed, firstRadius }, land) }
+const make = (x: number, z: number, radius = 1.5, seed = 12345, firstRadius = radius, placed: Placed[] = [], population = 3000) => {
+  const city: City = { id: 1, name: 'Kohsar', x, z, radius, seed, firstRadius, placed, population, foundedDay: 0, capital: true }
+  const land = cityGround(city)
+  const plan = planCity(city, land)
+  return { land, seed, plan, city, growth: growCity(plan, population, seed) }
+}
+/** The same city after building something at the suggested place. */
+const build = (g: Ground, kind: Kind, population = g.city.population) => {
+  const found = suggest(g, kind, 0, 0)
+  if (!found?.check.ok) return null
+  const { x, z, radius, seed, firstRadius, placed } = g.city
+  return make(x, z, radius, seed, firstRadius, [...placed, { ...found.placed, people: population }], population)
 }
 const places = [
-  { name: 'river', ...make(-5, 7) },
+  { name: 'river', ...make(-6, -1) },
   { name: 'plain', ...make(12, 3) },
   { name: 'coast', ...make(21.6, 12, 1.4) },
   { name: 'large', ...make(-15, 10, 3) },
@@ -59,21 +70,98 @@ describe('the 3D city', () => {
       for (const b of growCity(plan, 900_000, seed).buildings) {
         expect(land.height(b.x, b.z), name).toBeGreaterThan(1)
         expect(Math.hypot(b.x, b.z), name).toBeLessThan(plan.radius + 40)
-        expect(plan.zones.some((z) => insideShape(z.corners, b.x, b.z)), name).toBe(false)
       }
     }
   })
 
-  it('marks a port only beside the sea', () => {
-    const kinds = (n: number) => places[n].plan.zones.map((z) => z.kind)
-    expect(kinds(2)).toContain('port')
-    expect(kinds(1)).not.toContain('port')
-    for (const n of [0, 1, 2, 3]) expect(kinds(n)).toEqual(expect.arrayContaining(['rail', 'station']))
-    expect(kinds(1)).toContain('airport')
+  it('stops every road at the river until there is a bridge', () => {
+    const { plan, land, seed, city, growth } = places[0]
+    const wet = (p: typeof plan) => p.roads.filter((r) => r.points.some(([x, z]) => land.height(x, z) < 1))
+    expect(wet(plan)).toEqual([])
+    expect(plan.crossings.length).toBeGreaterThan(0)
+    const best = [...plan.crossings].sort((a, b) => b.opens - a.opens)[0]
+    expect(best.opens).toBeGreaterThan(0)
+    for (const kind of KINDS.filter((k) => BUILDS[k].group === 'bridges')) {
+      const after = build({ city, land, plan, growth }, kind)!
+      expect(wet(after.plan).length, kind).toBeGreaterThan(0)
+      expect(wet(after.plan).every((r) => r.bridge === kind)).toBe(true)
+      expect(after.plan.order.length).toBe(plan.order.length + best.opens)
+      expect(suggest({ city, land, plan, growth }, kind, 0, 0)!.check.cost).toBeGreaterThan(200)
+      // The houses that were there stay, and new land fills later.
+      const first = Math.round(builtQuarters(3000))
+      const ids = (p: typeof plan) => p.order.slice(0, first).map((q) => `${q.block.id}/${q.n}`)
+      expect(ids(after.plan)).toEqual(ids(plan))
+      expect(growCity(after.plan, 400_000, seed).ground.size).toBeGreaterThan(growCity(plan, 400_000, seed).ground.size)
+    }
   })
 
-  it('crosses a river with bridges, and every road can be reached', () => {
-    expect(places[0].plan.roads.some((r) => r.bridge)).toBe(true)
+  it('finds a green place for everything that is possible', { timeout: 30_000 }, () => {
+    for (const place of places) {
+      let now: Ground = place
+      const built: string[] = []
+      for (const kind of KINDS) {
+        if (whyNot(kind, now.city)) continue
+        const next = build(now, kind)
+        if (!next) continue
+        now = next
+        built.push(kind)
+      }
+      const must = KINDS.filter((k) => BUILDS[k].group === 'government' || k === 'rail' || k === 'station')
+      expect(built, place.name).toEqual(expect.arrayContaining(must))
+      expect(built.includes('port'), place.name).toBe(place.name === 'coast')
+      if (place.name === 'plain') expect(built).toContain('airport')
+
+      // Cars can drive from the middle to every bridge, airport and port, also when the city is small.
+      const seen = new Set(['0,0'])
+      const open = now.plan.roads.filter((r) => now.growth.roads.has(r.id))
+      for (let before = 0; seen.size > before; ) {
+        before = seen.size
+        for (const r of open) if (seen.has(r.a) || seen.has(r.b)) seen.add(r.a).add(r.b)
+      }
+      for (const kind of ['airport', 'port']) if (built.includes(kind)) expect(seen.has(`gate:${kind}`), `${place.name} ${kind}`).toBe(true)
+      for (const c of now.plan.crossings) if (c.built) for (const r of c.roads) expect(seen.has(r.a) && seen.has(r.b), `${place.name} ${c.id}`).toBe(true)
+
+      // Nothing stands on the ground of something else, or on the tracks.
+      const { plan, land } = now
+      for (const people of [3000, 60_000, 700_000]) {
+        const { buildings, roads } = growCity(plan, people, place.seed)
+        expect(buildings.length).toBeGreaterThan(15)
+        const onSite = (x: number, z: number) => plan.sites.some((s) => insideShape(s.shape, x, z))
+        const onTracks = (x: number, z: number) => plan.rail!.points.some(([a, b]) => Math.hypot(a - x, b - z) < 14)
+        expect(buildings.filter((b) => onSite(b.x, b.z) || onTracks(b.x, b.z)), place.name).toEqual([])
+        expect(plan.roads.filter((r) => roads.has(r.id) && !r.id.startsWith('way') && r.points.some(([x, z]) => onSite(x, z))), place.name).toEqual([])
+      }
+      for (const s of plan.sites) {
+        if (s.kind === 'port') continue
+        const heights = [...s.shape, [s.placed.x, s.placed.z]].map(([x, z]) => land.height(x, z))
+        expect(Math.max(...heights) - Math.min(...heights), `${place.name} ${s.kind}`).toBeLessThan(2)
+      }
+    }
+  })
+
+  it('keeps the houses of a full city when something new is built', () => {
+    const start = make(12, 3, 1.5, 12345, 1.5, [], 60_000)
+    const after = build(start, 'parliament')!
+    const left = new Set(after.growth.buildings.map((b) => b.id.split(':')[0]))
+    const gone = start.growth.buildings.filter((b) => !left.has(b.id.split(':')[0]))
+    expect(gone.length).toBeGreaterThan(0)
+    // Only the blocks beside it change, and as many people live in the city as before.
+    const [site] = after.plan.sites
+    expect(gone.filter((b) => Math.hypot(b.x - site.placed.x, b.z - site.placed.z) > 190)).toEqual([])
+    expect(after.growth.ground.size).toBe(start.growth.ground.size)
+  })
+
+  it('says why a place is not possible', () => {
+    const { plan, land, growth, city } = places[0]
+    const g = { plan, land, growth, city }
+    const turn = plan.turnAt(0, 0)
+    expect(checkPlace(g, { kind: 'bank', x: 0, z: 0, turn })).toMatchObject({ ok: false, text: 'A main road is in the way.' })
+    expect(checkPlace(g, { kind: 'bank', x: 3000, z: 0, turn }).text).toBe('Too far from the city.')
+    const wet = plan.crossings[0].middle
+    expect(checkPlace(g, { kind: 'court', x: wet[0], z: wet[1], turn }).text).toBe('There is water here.')
+    expect(suggest(places[1], 'port', 0, 0)).toBeNull()
+    expect(suggest(places[1], 'bridge_arch', 0, 0)).toBeNull()
+    expect(suggest(places[1], 'station', 0, 0)).toBeNull()
   })
 
   it('keeps the old streets when the player buys more land', () => {
@@ -83,7 +171,6 @@ describe('the 3D city', () => {
     const before = growCity(small.plan, 9000, 5)
     const after = new Set(growCity(big.plan, 9000, 5).buildings.map((b) => b.id))
     expect(before.buildings.filter((b) => after.has(b.id)).length / before.buildings.length).toBeGreaterThan(0.9)
-    expect(big.plan.zones).toEqual(small.plan.zones)
   })
 
   it('works on every place the game suggests', () => {

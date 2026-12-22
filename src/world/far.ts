@@ -42,7 +42,7 @@ function photograph(renderer: THREE.WebGLRenderer, models: Model[], sides: numbe
   models.forEach((model, row) => {
     const scene = new THREE.Scene()
     const materials = model.lods[0].map((part) => {
-      const m = new THREE.MeshBasicMaterial({ map: part.map, vertexColors: !!part.geometry.attributes.color, toneMapped: false, side: part.leaves ? THREE.DoubleSide : THREE.FrontSide, alphaTest: part.leaves ? 0.4 : 0 })
+      const m = new THREE.MeshBasicMaterial({ map: part.map, vertexColors: !!part.geometry.attributes.color, toneMapped: false, side: part.leaves || part.holes ? THREE.DoubleSide : THREE.FrontSide, alphaTest: part.leaves || part.holes ? 0.4 : 0 })
       if (part.map && !part.leaves) m.color.setScalar(model.gain)
       scene.add(new THREE.Mesh(part.geometry, m))
       return m

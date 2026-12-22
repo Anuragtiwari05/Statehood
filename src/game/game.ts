@@ -1,15 +1,22 @@
-import { CITY, LAND, LEVELS, MONEY, TIME } from './balance'
+import { CITY, LAND, LEVELS, MONEY, PLACING, TIME } from './balance'
+import { buildCost, BUILDS, effects, isBridge, isKind, whyNot } from './builds'
 import { COUNTRIES, insideRegion, regionAt, STATES } from './countries'
 import { coastDistance, landHeight, riverDistance } from './land'
 
 export const SAVE_VERSION = 1
 
-/** Something the player builds inside a city, from step 3 on. */
+/** Something the player built inside a city. x and z are metres from its middle. */
 export interface Placed {
   kind: string
   x: number
   z: number
   turn: number
+  /** For a railway line or bridge: the line of the city plan or the river crossing it stands on. */
+  line?: string
+  /** What was paid for it. */
+  paid?: number
+  /** Population on that day. Houses that were there already stay where they are. */
+  people?: number
 }
 
 export interface City {
@@ -46,8 +53,19 @@ export const areaKm2 = (radius: number) => Math.PI * (radius * LAND.kmPerUnit) *
 export const cityCost = (radius: number) => Math.round((CITY.costBase + areaKm2(radius) * CITY.costPerKm2) / 10) * 10
 export const cityUpkeep = (radius: number) => CITY.upkeepBase + areaKm2(radius) * CITY.upkeepPerKm2
 export const cityCapacity = (radius: number) => areaKm2(radius) * CITY.peoplePerKm2
-export const cityIncome = (city: Pick<City, 'population' | 'radius'>) =>
-  city.population * MONEY.taxPerPerson - cityUpkeep(city.radius)
+type Earning = Pick<City, 'population' | 'radius'> & { placed?: Placed[] }
+/** Money in and money out in one day. */
+export function cityMoney(city: Earning) {
+  const e = effects(city.placed ?? [])
+  return {
+    earned: city.population * (MONEY.taxPerPerson * (1 + e.tax) + e.perPerson) + e.income,
+    spent: cityUpkeep(city.radius) + e.upkeep,
+  }
+}
+export function cityIncome(city: Earning) {
+  const { earned, spent } = cityMoney(city)
+  return earned - spent
+}
 export const cityLevel = (population: number) => LEVELS.findLastIndex((l) => population >= l.from)
 
 export const totalPopulation = (game: Game) => game.cities.reduce((sum, c) => sum + c.population, 0)
@@ -164,15 +182,51 @@ export function expandCity(game: Game, id: number): Game | null {
   return { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, radius, firstRadius: c.firstRadius ?? c.radius } : c)) }
 }
 
+// Building inside a city
+
+/** Pay for something in a city. Where it may stand is checked by checkPlace. */
+export function placeBuilding(game: Game, id: number, placed: Placed, cost: number): Game | null {
+  const city = game.cities.find((c) => c.id === id)
+  if (!city || !isKind(placed.kind) || whyNot(placed.kind, city) || cost > game.money || cost < buildCost(placed.kind)) return null
+  if (isBridge(placed.kind) && city.placed.some((p) => p.line === placed.line)) return null
+  const thing: Placed = { ...placed, paid: cost, people: Math.round(city.population) }
+  return { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
+}
+
+/** What one more building changes in a city: money in a day, and how much faster people come. */
+export function gain(city: City, kind: string) {
+  const more = { ...city, placed: [...city.placed, { kind, x: 0, z: 0, turn: 0 }] }
+  return { money: cityIncome(more) - cityIncome(city), growth: effects(more.placed).growth - effects(city.placed).growth }
+}
+
+export const refund = (placed: Placed) => Math.round((placed.paid ?? 0) * PLACING.refund)
+
+/** Why something must stay, or an empty text. */
+export function whyKeep(city: City, placed: Placed) {
+  if (placed.kind === 'rail' && city.placed.some((p) => p.kind === 'station')) return 'The station needs this line.'
+  if (isBridge(placed.kind)) return 'People live on both sides now, so the bridge stays.'
+  return ''
+}
+
+/** Take something away and get part of the money back. */
+export function removeBuilding(game: Game, id: number, placed: Placed): Game | null {
+  const city = game.cities.find((c) => c.id === id)
+  if (!city || !city.placed.includes(placed) || whyKeep(city, placed)) return null
+  return { ...game, money: game.money + refund(placed), cities: game.cities.map((c) => (c.id === id ? { ...c, placed: c.placed.filter((p) => p !== placed) } : c)) }
+}
+
+/** Names of what stands in a city, for its card on the map. */
+export const builtNames = (city: City) => [...new Set(city.placed.filter((p) => isKind(p.kind)).map((p) => BUILDS[p.kind as keyof typeof BUILDS].name))]
+
 // Time
 
 /** Population after some days. Settlers rush in at first, and growth slows when the area is full. */
-export function growPopulation(population: number, radius: number, days: number) {
+export function growPopulation(population: number, radius: number, days: number, faster = 0) {
   const full = population / cityCapacity(radius)
   const rate = CITY.monthlyGrowth / 30 + CITY.settlersPerDay / (1 + population / CITY.settlersFade)
   // Free land fills quickly. After that, growth comes from taller buildings.
   const room = Math.max(1 - full, Math.max(0, 1 - full / CITY.tallest) * CITY.fullGrowth)
-  return population * (1 + rate * room * days)
+  return population * (1 + rate * room * days * (1 + faster))
 }
 
 /** Let time pass. Long stretches are taken one day at a time, so the result is the same as playing them. */
@@ -185,7 +239,7 @@ export function advance(game: Game, days: number): Game {
     const step = Math.min(1, left)
     left -= step
     for (const c of cities) money += cityIncome(c) * step
-    cities = cities.map((c) => ({ ...c, population: growPopulation(c.population, c.radius, step) }))
+    cities = cities.map((c) => ({ ...c, population: growPopulation(c.population, c.radius, step, effects(c.placed).growth) }))
   }
   return { ...game, day: game.day + days, money, cities }
 }
@@ -208,8 +262,11 @@ export function passTimeAway(game: Game, seconds: number): { game: Game; report:
   while (left > 1e-9) {
     const step = Math.min(1, left)
     left -= step
-    earned += totalPopulation(now) * MONEY.taxPerPerson * step
-    spent += now.cities.reduce((sum, c) => sum + cityUpkeep(c.radius), 0) * step
+    for (const c of now.cities) {
+      const day = cityMoney(c)
+      earned += day.earned * step
+      spent += day.spent * step
+    }
     now = advance(now, step)
   }
   return { game: now, report: { days, earned, spent, people: totalPopulation(now) - totalPopulation(game) } }

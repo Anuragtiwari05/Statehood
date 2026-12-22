@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { CITY, TIME } from '../game/balance'
-import { advance, expandCity, foundCity, newGame, passTimeAway, suggestSite, type AwayReport, type Game } from '../game/game'
+import { advance, expandCity, foundCity, newGame, passTimeAway, placeBuilding, removeBuilding, suggestSite, type AwayReport, type Game, type Placed } from '../game/game'
 import { deleteSave, readSave, writeSave } from '../game/save'
 
 export interface Draft {
@@ -21,6 +21,8 @@ interface State {
   selected: number | null
   /** The city that is open in 3D. */
   inside: number | null
+  /** The player looks for a place for a building. The clock stops meanwhile. */
+  placing: boolean
   away: AwayReport | null
   /** False when this browser does not let the game save. */
   saving: boolean
@@ -44,6 +46,10 @@ interface State {
   enter: (id: number) => void
   goOut: () => void
   expand: (id: number) => void
+  setPlacing: (placing: boolean) => void
+  /** True when it is built and paid. */
+  place: (id: number, placed: Placed, cost: number) => boolean
+  remove: (id: number, placed: Placed) => void
   restart: () => void
 }
 
@@ -73,6 +79,7 @@ export const useGame = create<State>((set, get) => {
     draft: null,
     selected: null,
     inside: null,
+    placing: false,
     away: null,
     saving: true,
     born: new Map(),
@@ -88,8 +95,8 @@ export const useGame = create<State>((set, get) => {
     },
     save,
     tick: (seconds) => {
-      const { ready, speed, draft, away: report, game } = get()
-      if (!ready || !speed || draft || report) return
+      const { ready, speed, draft, placing, away: report, game } = get()
+      if (!ready || !speed || draft || placing || report) return
       set({ game: advance(game, (seconds * speed) / TIME.secondsPerDay) })
     },
     leave: () => {
@@ -130,7 +137,7 @@ export const useGame = create<State>((set, get) => {
     },
     enter: (id) => set({ inside: id, selected: id, spot: null, draft: null }),
     goOut: () => {
-      set({ inside: null })
+      set({ inside: null, placing: false })
       save()
     },
     expand: (id) => {
@@ -139,9 +146,23 @@ export const useGame = create<State>((set, get) => {
       set({ game: next })
       save()
     },
+    setPlacing: (placing) => set({ placing }),
+    place: (id, placed, cost) => {
+      const next = placeBuilding(get().game, id, placed, cost)
+      if (!next) return false
+      set({ game: next, placing: false })
+      save()
+      return true
+    },
+    remove: (id, placed) => {
+      const next = removeBuilding(get().game, id, placed)
+      if (!next) return
+      set({ game: next })
+      save()
+    },
     restart: () => {
       deleteSave().catch(() => {})
-      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, inside: null, away: null, born: new Map() })
+      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, inside: null, placing: false, away: null, born: new Map() })
     },
   }
 })

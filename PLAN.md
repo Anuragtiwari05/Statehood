@@ -75,7 +75,9 @@ Build -> earn -> people ask for more -> you decide -> build again, while the nei
 **View 2: Inside a city (3D, only after pressing Enter)**
 - Zoom smoothly from the map into a full 3D city, with detailed models, good light, shadows, and day and night.
 - The land matches the map: sea, river or hills in the same place.
-- Main roads are already there, with marked places for the rail line, airport and port. A port place is only marked beside water.
+- Main roads are already there. Nothing is reserved for the railway line, station, airport or port: the player, as the government, chooses where they go.
+- Roads stop at the river. The player builds each bridge and picks its type: normal, stone arch, steel, cable or suspension. A bridge opens the land on the other side, and people build there only after that.
+- A station stands beside the railway line, and a port only on the coast. Houses in the way move, which costs a little more. Main roads stay.
 - A "Back to map" button is always visible.
 - 3D loads only after Enter and is cleared from memory on exit.
 
@@ -117,7 +119,7 @@ Population is a number. There are no individual people on screen. Life is shown 
 
 ### Automatic, and built by the player
 - **Automatic:** small roads, houses, shops, offices, towers, parks and traffic. They grow with population, from village to big city.
-- **Built by the player:** railway stations, airport, port, and in the capital also parliament, central bank and other government buildings.
+- **Built by the player:** railway lines, railway stations, bridges, airport, port, and in the capital also parliament, central bank and other government buildings.
 - To build: pick from a menu, see a preview, green if allowed and red if not, rotate it, then confirm the cost.
 - Each city saves a seed and everything the player placed, so it looks the same on return, only bigger.
 
@@ -358,10 +360,10 @@ Done. It showed that the game needs two views, a drawn map and a realistic 3D ci
 Built in this order, and shown after each step:
 1. The 2D map, with building and naming a city.
 2. Enter and Back, with roads and automatic growth in the 3D city.
-3. Placing the station, airport and government buildings.
+3. Placing railway line, station, airport, port, bridges and government buildings.
 4. Joining two cities by rail and earning money from it.
 
-Saving and time away work from step 1. Resources, the port and other buildings follow.
+Steps 1 to 3 are done. Saving and time away work from step 1. Resources and other buildings follow.
 **Done when:** founding cities, joining them and watching money and people grow feels fun.
 
 ### Stage 2: People

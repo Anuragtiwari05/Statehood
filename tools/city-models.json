@@ -217,11 +217,11 @@
     "uid": "1e5e4bd92b3b4da092af1ee3c802d3d8"
   },
   "station": {
-    "name": "Milwaukee Road Depot",
-    "author": "hamma085",
+    "name": "Baku-Sabunchi-Surakhani Railway Station",
+    "author": "Karpulya",
     "licence": "CC Attribution",
-    "page": "https://sketchfab.com/3d-models/9156c959180c4429a7f4bd16c8578ca3",
-    "uid": "9156c959180c4429a7f4bd16c8578ca3"
+    "page": "https://sketchfab.com/3d-models/669ed1acd9554f07a4ceb5aa41c46523",
+    "uid": "669ed1acd9554f07a4ceb5aa41c46523"
   },
   "ship_a": {
     "name": "Small Cargo Ship",
@@ -313,5 +313,131 @@
     "licence": "CC Attribution",
     "page": "https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5",
     "uid": "20f9af9b8a404d5cb022ac6fe87f21f5"
+  },
+  "gov_parliament": {
+    "name": "Texas State Capitol",
+    "author": "85 edgecroft",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/aa83cc3a4cdb439a91f5dbf22361b8ad",
+    "uid": "aa83cc3a4cdb439a91f5dbf22361b8ad"
+  },
+  "gov_bank": {
+    "name": "National Archives Research Center",
+    "author": "aitortilla01",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/0c9f8cca0e464b7496e926adf8d24359",
+    "uid": "0c9f8cca0e464b7496e926adf8d24359"
+  },
+  "gov_court": {
+    "name": "Utrecht Stadhuis/City Hall",
+    "author": "Dybo",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/4853a41f3ef4437d812bd80571fc4d67",
+    "uid": "4853a41f3ef4437d812bd80571fc4d67"
+  },
+  "gov_office": {
+    "name": "Paris Police Station",
+    "author": "aitortilla01",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/6314692176a44290b1ba432f9ea4840f",
+    "uid": "6314692176a44290b1ba432f9ea4840f"
+  },
+  "gov_finance": {
+    "name": "Agency Building",
+    "author": "novusod",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/28c14e8ba35c4e89b178ebf883d94df3",
+    "uid": "28c14e8ba35c4e89b178ebf883d94df3"
+  },
+  "gov_revenue": {
+    "name": "Low rise department store building",
+    "author": "aitortilla01",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/fbf28e40ff7b409191b2082497f29aeb",
+    "uid": "fbf28e40ff7b409191b2082497f29aeb"
+  },
+  "gov_defence": {
+    "name": "Ministry of Interior (Riyadh)",
+    "author": "aitortilla01",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/57ce1ca5946b4c5aa2094b1745be705d",
+    "uid": "57ce1ca5946b4c5aa2094b1745be705d"
+  },
+  "terminal": {
+    "name": "OSLO OPERA HOUSE",
+    "author": "monserrathroand",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/d515a3f785774043b19e31b7c968a545",
+    "uid": "d515a3f785774043b19e31b7c968a545"
+  },
+  "atc_tower": {
+    "name": "Johannesburg airport tower",
+    "author": "Martin Mikulić",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/73b6b31df5fc444da63e64b708e97c3e",
+    "uid": "73b6b31df5fc444da63e64b708e97c3e"
+  },
+  "hangar": {
+    "name": "j type hanger",
+    "author": "ElectricL",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/d86713d61b4941378a6ad21569e0cbac",
+    "uid": "d86713d61b4941378a6ad21569e0cbac"
+  },
+  "plane": {
+    "name": "Low Poly Airliner",
+    "author": "Mauro3D",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/f06d488f08764e3ca26f2917d4053c69",
+    "uid": "f06d488f08764e3ca26f2917d4053c69"
+  },
+  "ship": {
+    "name": "Cargo ship",
+    "author": "hungry_drifter",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/b7c97df584824ca682d26daabf401f87",
+    "uid": "b7c97df584824ca682d26daabf401f87"
+  },
+  "warehouse": {
+    "name": "Warehouse Building",
+    "author": "OmegaRedZA",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/0c37b0f92cb54e07a1e1c6c3df9f8439",
+    "uid": "0c37b0f92cb54e07a1e1c6c3df9f8439"
+  },
+  "bridge_beam": {
+    "name": "Modular Road Bridge",
+    "author": "VectorMan",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/f14e768fde1d4d4d9ef8886ca55cfc03",
+    "uid": "f14e768fde1d4d4d9ef8886ca55cfc03"
+  },
+  "bridge_arch": {
+    "name": "Bridge winter",
+    "author": "TheDrone",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/aa2336ee78dd4de580822bbcf3a7ca5f",
+    "uid": "aa2336ee78dd4de580822bbcf3a7ca5f"
+  },
+  "bridge_truss": {
+    "name": "Railway Bridge 76m",
+    "author": "Szakal",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/cace9b79f46f4e99bc76c0d6bbc1e8fc",
+    "uid": "cace9b79f46f4e99bc76c0d6bbc1e8fc"
+  },
+  "bridge_cable": {
+    "name": "Calatrava Bridge",
+    "author": "Steven Samuel",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/0a2f33a05ac44474861f77afb796fb17",
+    "uid": "0a2f33a05ac44474861f77afb796fb17"
+  },
+  "bridge_susp": {
+    "name": "Golden Gate Bridge",
+    "author": "JuanG3D",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/a0ee5a9c285849c0819af5f366be3835",
+    "uid": "a0ee5a9c285849c0819af5f366be3835"
   }
 }

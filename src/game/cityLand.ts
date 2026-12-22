@@ -1,8 +1,14 @@
 import { CITY, CITY_VIEW } from './balance'
+import { BUILDS, isKind } from './builds'
+import { cityLines, railPath, siteShape, type RailPath } from './cityLines'
+import type { City } from './game'
 import { coastDistance, landHeight, riverDistance } from './land'
 import { clamp, lerp, noise, smoothstep } from './noise'
 
 const M = CITY_VIEW.metresPerUnit
+
+/** Height of the quay above the sea. */
+export const PORT_HEIGHT = 2.6
 
 const ridge = (x: number, z: number) => (1 - Math.abs(2 * noise(x, z) - 1)) ** 2
 
@@ -27,6 +33,11 @@ export class Relief {
   readonly heights: Float32Array
   readonly coast: Float32Array
   readonly river: Float32Array
+  /** The railway line of the city, if the player built one. */
+  rail: RailPath | null = null
+  private untouched: Float32Array | null = null
+  /** Points that belong to the flat ground of something. The next neighbour leaves them alone. */
+  private taken = new Uint8Array(0)
 
   constructor(
     readonly cityX: number,
@@ -65,6 +76,66 @@ export class Relief {
     }
   }
 
+  /** Make the ground flat under what the player built, starting from the natural land each time. */
+  level(city: Pick<City, 'x' | 'z' | 'radius' | 'seed' | 'firstRadius' | 'placed'>) {
+    if (this.untouched) this.heights.set(this.untouched)
+    this.rail = null
+    const placed = city.placed ?? []
+    if (!placed.length) return this
+    this.untouched ??= this.heights.slice()
+    this.taken = new Uint8Array(this.heights.length)
+    const line = placed.find((p) => p.kind === 'rail')?.line
+    if (line) {
+      this.rail = railPath(city, cityLines(city), this, line)
+      if (this.rail) this.flattenLine(this.rail.points, this.rail.heights)
+    }
+    for (const p of placed) {
+      if (!isKind(p.kind) || !BUILDS[p.kind].size) continue
+      // A platform has the same height as its tracks.
+      const rail = p.kind === 'station' && this.rail
+      const beside = rail ? rail.heights[nearestPoint(rail.points, p.x, p.z)] : null
+      this.flatten(p.x, p.z, p.turn, BUILDS[p.kind].size!, p.kind === 'port' ? PORT_HEIGHT : beside, p.kind === 'port' ? 0.4 : 1.2)
+    }
+    return this
+  }
+
+  private each(x: number, z: number, reach: number, run: (k: number, x: number, z: number) => void) {
+    const low = (v: number) => clamp(Math.ceil((v - reach + this.half) / this.step), 0, this.size - 1)
+    const high = (v: number) => clamp(Math.floor((v + reach + this.half) / this.step), 0, this.size - 1)
+    for (let j = low(z); j <= high(z); j++) for (let i = low(x); i <= high(x); i++) run(j * this.size + i, i * this.step - this.half, j * this.step - this.half)
+  }
+
+  private flatten(x: number, z: number, turn: number, [w, d]: [number, number], fixed: number | null, lowest: number) {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)]
+    let level = fixed ?? 0
+    if (fixed === null) {
+      const spots = siteShape(x, z, turn, w, d).map(([a, b]) => this.height(a, b))
+      level = Math.max(2.4, (spots.reduce((a, b) => a + b, 0) + this.height(x, z) * 2) / (spots.length + 2))
+    }
+    // One more grid step around it, so that the ground between two grid points is flat too.
+    const edge = this.step * 1.05
+    const flat: number[] = []
+    this.each(x, z, Math.hypot(w, d) / 2 + 70, (k, px, pz) => {
+      const [dx, dz] = [px - x, pz - z]
+      const out = Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - w / 2 - edge), Math.max(0, Math.abs(dx * s + dz * c) - d / 2 - edge))
+      if (out > 46 || this.heights[k] < lowest || this.taken[k]) return
+      if (!out) flat.push(k)
+      this.heights[k] = lerp(level, this.heights[k], smoothstep(0, 46, out))
+    })
+    for (const k of flat) this.taken[k] = 1
+  }
+
+  private flattenLine(points: [number, number][], heights: number[]) {
+    const nearest = new Map<number, [number, number]>()
+    points.forEach(([x, z], n) =>
+      this.each(x, z, 58, (k, px, pz) => {
+        const d = Math.hypot(px - x, pz - z)
+        if (d < (nearest.get(k)?.[0] ?? 58)) nearest.set(k, [d, heights[n]])
+      }),
+    )
+    for (const [k, [d, h]] of nearest) if (this.heights[k] > 1.2) this.heights[k] = lerp(h, this.heights[k], smoothstep(26, 58, d))
+  }
+
   private read(from: Float32Array, x: number, z: number) {
     const u = clamp((x + this.half) / this.step, 0, this.size - 1.001)
     const v = clamp((z + this.half) / this.step, 0, this.size - 1.001)
@@ -83,7 +154,17 @@ export class Relief {
   toRiver = (x: number, z: number) => this.read(this.river, x, z)
 }
 
+function nearestPoint(points: [number, number][], x: number, z: number) {
+  let best = 0
+  points.forEach(([a, b], n) => {
+    if (Math.hypot(a - x, b - z) < Math.hypot(points[best][0] - x, points[best][1] - z)) best = n
+  })
+  return best
+}
+
 /** The land the city is planned on. Always the same grid, so a city never depends on the device. */
 export const cityRelief = (x: number, z: number) => new Relief(x, z, 1900, 259, 3)
+/** The same land with flat ground under everything the player built. */
+export const cityGround = (city: Pick<City, 'x' | 'z' | 'radius' | 'seed' | 'firstRadius' | 'placed'>) => cityRelief(city.x, city.z).level(city)
 /** Hills, forests and sea up to the horizon. */
 export const wideRelief = (x: number, z: number) => new Relief(x, z, 11400, 153, 2)

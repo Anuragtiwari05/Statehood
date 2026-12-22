@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Menu pictures</title>
+<style>body{margin:8px;background:#fdf9ee;font:13px sans-serif}img{margin:4px;width:192px;height:128px}</style>
+<div id="all"></div>
+<script type="module">
+  // Draws the pictures of the build menu with the same models and ground as the city. tools/make-thumbs.mjs saves them.
+  import * as THREE from 'three'
+  import { BUILDS, isBridge, KINDS } from '/src/game/builds.ts'
+  import { railGeometry, siteGeometry } from '/src/world/ground.ts'
+  import { Library } from '/src/world/library.ts'
+  import { buildingMaterial, frameMaterial, railMaterial, siteMaterial } from '/src/world/materials.ts'
+  import { isFrame, modelsOf, piecesOf } from '/src/world/sites.ts'
+  const [W, H] = [288, 192]
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+  renderer.setSize(W, H)
+  renderer.shadowMap.enabled = true
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
+  const library = new Library(8, 1024)
+  const t = Object.fromEntries(await Promise.all(['grass', 'pavers', 'concrete', 'asphalt', 'rock'].map(async (n) => [n, await library.picture(n)])))
+  const land = { height: () => 3 }
+  // How each picture looks at its thing: from the side, from above, how near, and what is in the middle.
+  const LOOK = { rail: [0.62, 0.42, 44], station: [2.5, 0.36, 118], airport: [0.45, 0.42, 430, 20, 20], port: [2.65, 0.3, 235, -20, -10], bridge_beam: [0.45, 0.2, 120], bridge_arch: [0.45, 0.2, 120], bridge_truss: [0.45, 0.24, 125], bridge_cable: [0.5, 0.16, 190], bridge_susp: [0.5, 0.16, 190] }
+  window.pictures = {}
+  for (const kind of KINDS) {
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#bcd9e2')
+    scene.add(new THREE.HemisphereLight('#dcecff', '#77806a', 2.3))
+    const sun = new THREE.DirectionalLight('#fff0d8', 3.4)
+    sun.position.set(-160, 260, 210)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(sun.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, far: 900 })
+    sun.shadow.normalBias = 0.5
+    scene.add(sun)
+    const flat = (color, y, w, d, z) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color, roughness: 1 }))
+      m.position.set(0, y, z)
+      m.receiveShadow = true
+      scene.add(m)
+    }
+    const placed = { kind, x: 0, z: 0, turn: 0 }
+    const bridge = isBridge(kind)
+    const crossing = { a: [-85, 0], b: [85, 0], banks: [0.13, 0.87], main: true, roads: [{ half: 8.5 }] }
+    if (bridge) {
+      flat('#3f7f8c', 0, 126, 4000, 0)
+      for (const side of [-1, 1]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(2000, 8, 4000), new THREE.MeshStandardMaterial({ color: '#7d9a55', roughness: 1 }))
+        m.position.set(side * 1063, 0.4, 0)
+        m.receiveShadow = true
+        scene.add(m)
+      }
+      const road = new THREE.Mesh(new THREE.BoxGeometry(170, 0.2, 15), new THREE.MeshStandardMaterial({ color: '#4b4d50' }))
+      road.position.y = 5
+      road.receiveShadow = true
+      scene.add(road)
+    } else if (kind === 'port') {
+      flat('#3f7f8c', 0, 4000, 2000, -1000)
+      flat('#7d9a55', 3, 4000, 2000, 1020)
+    } else flat('#7d9a55', kind === 'rail' ? 2.6 : 3, 4000, 4000, 0)
+    if (BUILDS[kind].size) {
+      const m = new THREE.Mesh(siteGeometry(land, [{ placed, kind }]), siteMaterial(t))
+      m.receiveShadow = true
+      scene.add(m)
+    }
+    if (kind === 'rail') {
+      const points = Array.from({ length: 60 }, (_, n) => [n * 10 - 300, 0])
+      const m = new THREE.Mesh(railGeometry({ points, heights: points.map(() => 3) }, []), railMaterial(t, 4))
+      m.receiveShadow = true
+      scene.add(m)
+    }
+    await Promise.all(modelsOf(kind).map((n) => library.model(n).catch(() => {})))
+    for (const p of kind === 'rail' ? [] : piecesOf(placed, land, crossing)) {
+      const model = library.get(p.model)
+      for (const part of model.lods[0]) {
+        const m = new THREE.Mesh(part.geometry, isFrame(p.model) ? frameMaterial(part.map, part.map ? Math.min(1.6, model.gain) : 1) : buildingMaterial(part.map, model.gain, part.holes))
+        m.position.set(p.x, p.y, p.z)
+        m.rotation.y = p.turn
+        m.scale.set(...p.stretch)
+        m.castShadow = m.receiveShadow = true
+        scene.add(m)
+      }
+    }
+    const [w, d] = BUILDS[kind].size ?? [100, 40]
+    const [turn, tilt, far, x = 0, z = 0] = LOOK[kind] ?? [0.5, 0.36, Math.hypot(w, d) * 1.42]
+    const camera = new THREE.PerspectiveCamera(34, W / H, 1, 6000)
+    const y = 3 + (LOOK[kind] ? 6 : 12)
+    camera.position.set(x + Math.sin(turn) * Math.cos(tilt) * far, y + Math.sin(tilt) * far, z + Math.cos(turn) * Math.cos(tilt) * far)
+    camera.lookAt(x, y, z)
+    renderer.render(scene, camera)
+    pictures[kind] = renderer.domElement.toDataURL('image/webp', 0.82)
+    const img = new Image()
+    img.src = pictures[kind]
+    img.title = kind
+    document.querySelector('#all').append(img)
+  }
+  document.title = 'done'
+</script>
