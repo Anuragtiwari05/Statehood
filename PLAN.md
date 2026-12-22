@@ -199,6 +199,56 @@ A bad line can be extended or closed. Closing it makes that state angry. Lines n
 
 ---
 
+## 5a. Stations and airports from the inside, upgrades, and unique bridges
+
+Every number of this section is in `balance.ts`.
+
+### Going inside
+- Tap a station or airport in a city. A card shows its level, daily passengers, money per day, **Enter** and **Upgrade**.
+- Enter opens a detailed 3D interior. The player looks around, zooms, switches floors and goes back. It is loaded only on Enter and cleared on exit.
+- **Station:** platforms, tracks, trains arriving and leaving, ticket hall, waiting area, shops, signs, train timing board.
+- **Airport:** check-in, security, waiting area, gates, shops, flight board, and planes visible through the glass.
+
+### Station upgrades
+| Level | Platforms | Look | Cost |
+|---|---|---|---|
+| 1 | 2 | Simple roof, ground floor | 100 |
+| 2 | 3 | Longer roof, footbridge | 300 |
+| 3 | 4 | Full roof, upper floor with waiting hall and food court | 700 |
+| 4 | 6 | Grand glass roof, two upper floors | 1500 |
+
+Each platform handles one railway line, so more platforms let the player join more cities. A station from an older save keeps all its lines: it starts at the level that has room for them.
+
+### Airport upgrades
+| Level | Gates | Look | Cost |
+|---|---|---|---|
+| 1 | 2 | 1 runway, one floor | 800 |
+| 2 | 4 | Upper floor for departures | 1500 |
+| 3 | 8 | Second runway, bigger roof | 3000 |
+| 4 | 12 | Second terminal, international flights | 6000 |
+
+### Upgrade rules
+- Show before and after, cost and building time, then ask to confirm.
+- Show cranes and construction. The place earns 30% less until it is done.
+- Never remove what the player already has, only add to it. The outside and the inside always match.
+- Higher levels raise passengers, income, upkeep and the Transport score of the city.
+
+### Unique bridges
+- No two bridges in the game look the same, even of one type.
+- Types: suspension, cable-stayed, arch, truss, beam. The game suggests types that suit the length, and the player chooses.
+- Each design comes from a saved seed. It changes tower shape, height, cable pattern, arch curve, railings, colour and night lights.
+- A new design is compared with every bridge that stands. If fewer than 3 of these features are clearly different, the game makes another one.
+- The player picks one of 3 designs and names the bridge.
+- Bridges may be built in code, with real proportions and realistic steel, concrete and cables.
+
+### Order of building
+1. Station inside. 2. Station upgrades. 3. Airport. 4. Bridges. After each step: test, screenshots at every level, show the player. At least 30 frames per second on a phone.
+
+### Just looking
+An **eye button** in the city hides every menu, card and button, so that only the picture stays. One tap brings everything back.
+
+---
+
 ## 6. Buildings
 
 The player builds the station, airport, port and government buildings by hand. The others are placed for the player when they choose to pay for them.
@@ -469,6 +519,10 @@ Leaders, calls, visits, trade, notifications, tension meter, shared river, dispu
 ### Stage 5: War
 Armies, HP, targets, peace talks, captured land. *Done.*
 **Done when:** war is exciting but costs enough that peace is tempting.
+
+### Stage 5a: Insides, upgrades and bridges
+Section 5a, in its own order.
+**Done when:** every station, airport and bridge is a place worth looking at.
 
 ### Stage 6: Big finish
 Disasters, big projects, ranking, history book screen, endings.
