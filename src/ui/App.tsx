@@ -69,7 +69,7 @@ function TopBar() {
 function SpotCard() {
   const spot = useGame((s) => s.spot)!
   const cities = useGame((s) => s.game.cities)
-  const { startDraft, clear } = useGame.getState()
+  const { startDraft, suggest, clear } = useGame.getState()
   const check = checkSite(cities, spot.x, spot.z, CITY.minRadius)
   const home = regionAt(COUNTRIES, spot.x, spot.z) === 0
   if (!check.ok) {
@@ -78,6 +78,21 @@ function SpotCard() {
         <Close onClick={clear} />
         <h2>{home ? 'No city here' : 'Outside your country'}</h2>
         <p>{check.reason}</p>
+        <div className="buttons">
+          {!home && (
+            <button
+              onClick={() => {
+                clear()
+                mapControls.home()
+              }}
+            >
+              Show my country
+            </button>
+          )}
+          <button className="main" onClick={suggest}>
+            Pick a good place
+          </button>
+        </div>
       </section>
     )
   }
@@ -201,6 +216,7 @@ function CityCard({ id }: { id: number }) {
           <dd>{full < 0.01 ? 'under 1%' : `${Math.round(full * 100)}%`}</dd>
         </div>
       </dl>
+      {city.capital && <NextStep />}
       {income < 0 && <p className="hint">This city loses money until more people arrive.</p>}
       <button className="main" disabled>
         Enter
@@ -208,6 +224,14 @@ function CityCard({ id }: { id: number }) {
       <p className="hint">The 3D city is not built yet. It is the next step.</p>
     </section>
   )
+}
+
+/** Tells a new player what to do while the first city grows. */
+function NextStep() {
+  const game = useGame((s) => s.game)
+  if (game.cities.length > 1) return null
+  const price = cityCost(CITY.minRadius)
+  return <p className="hint">{game.money >= price ? 'You have enough money for a second city. Tap another place in your country.' : `Next: save ${amount(price)} for a second city. Press 3× to go faster.`}</p>
 }
 
 function AwayCard() {
@@ -330,6 +354,11 @@ export function App() {
             <button aria-label="Zoom out" onClick={() => mapControls.zoom(1 / 1.6)}>
               −
             </button>
+            <button aria-label="Show my whole country" title="Show my whole country" onClick={() => mapControls.home()}>
+              <svg viewBox="0 0 20 20" width="19" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 10l7-6 7 6M5.5 8.5V16h9V8.5" />
+              </svg>
+            </button>
           </div>
           {!drafting && <StartOver />}
           <div className="dock">
@@ -343,8 +372,11 @@ export function App() {
             ) : (
               none && (
                 <section className="card">
-                  <h2>Your country has no cities yet</h2>
-                  <p>Tap empty land inside your border to choose a place for the capital.</p>
+                  <h2>Build your first city</h2>
+                  <p>Tap green land in the bright area. That is your country. Or let the game choose.</p>
+                  <button className="main" onClick={() => useGame.getState().suggest()}>
+                    Pick a good place
+                  </button>
                 </section>
               )
             )}

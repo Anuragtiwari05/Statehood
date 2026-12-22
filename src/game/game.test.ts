@@ -4,7 +4,7 @@ import { CITY, LAND, MONEY, TIME } from './balance'
 import { COUNTRIES, regionAt, STATES } from './countries'
 import {
   advance, areaKm2, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
-  siteFeatures, totalPopulation, type Game,
+  siteFeatures, suggestSite, totalPopulation, type Game,
 } from './game'
 import { coastDistance, landHeight, NEIGHBOUR_TOWNS, RIVERS } from './land'
 import { deleteSave, readSave, writeSave } from './save'
@@ -81,6 +81,16 @@ describe('choosing a site', () => {
     let x = 8
     while (regionAt(COUNTRIES, x + 0.3, -4) === 0) x += 0.1
     expect(reason(x - 0.2, -4, 2)).toContain('border')
+  })
+
+  it('can suggest places until the country has several cities', () => {
+    let game = { ...newGame(), money: 1e6 }
+    for (let i = 0; i < 8; i++) {
+      const s = suggestSite(game.cities)!
+      game = foundCity(game, { ...s, radius: CITY.startRadius, name: `City ${i}` })!
+      expect(game).not.toBeNull()
+    }
+    expect(game.cities).toHaveLength(8)
   })
 
   it('refuses a site on top of another city', () => {

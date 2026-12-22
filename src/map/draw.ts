@@ -167,6 +167,12 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
     stamp(g, d.sprite, d.x, d.z, d.width, d.width * v.scale * s.ratio)
   }
 
+  // Before the first city, only the player's own land is bright.
+  if (!cities.length) {
+    g.fillStyle = 'rgba(24,48,60,0.42)'
+    g.fill(atlas.abroad, 'evenodd')
+  }
+
   g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
   const far = 1 - fade(v.scale, 14, 24)
   const caps = (p: number) => `800 ${p}px ${CAPS}`

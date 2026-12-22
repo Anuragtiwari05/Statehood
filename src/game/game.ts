@@ -91,6 +91,21 @@ export function checkSite(cities: City[], x: number, z: number, radius: number):
   return { ok: true }
 }
 
+/** A good free place for a new city: open land near water and near the middle of the country. */
+export function suggestSite(cities: City[], radius = CITY.startRadius) {
+  const spots: { x: number; z: number; score: number }[] = []
+  for (let x = -26; x <= 26; x += 2) {
+    for (let z = -14; z <= 28; z += 2) {
+      if (regionAt(COUNTRIES, x, z) !== 0) continue
+      const water = Math.min(Math.abs(riverDistance(x, z) - radius - 0.5), 6)
+      const near = Math.min(12, ...cities.map((c) => Math.hypot(c.x - x, c.z - z)))
+      spots.push({ x, z, score: water + Math.hypot(x, z - 5) * 0.25 - near * 0.5 })
+    }
+  }
+  spots.sort((a, b) => a.score - b.score)
+  return spots.find((s) => checkSite(cities, s.x, s.z, radius).ok) ?? null
+}
+
 /** What the player gains from a site, in a few words. */
 export function siteFeatures(x: number, z: number, radius: number) {
   let coast = false

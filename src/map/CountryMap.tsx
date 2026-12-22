@@ -7,13 +7,14 @@ import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, type Scre
 const MAX_SCALE = 64
 /** Fingers are less exact than a mouse. */
 const HANDLE = 30
-const TAP_MOVE = 9
+/** A click may slip this far, in pixels, before it counts as dragging the map. */
+const TAP_MOVE = 14
 /** The page is drawn larger than the screen by this share on every side, so moving it is only a slide. */
 const MARGIN = 0.25
 const ease = (t: number) => 1 - (1 - t) ** 3
 
 /** What the buttons around the map can ask for. */
-export const mapControls = { zoom: (_factor: number) => {} }
+export const mapControls = { zoom: (_factor: number) => {}, home: () => {} }
 
 export function CountryMap({ onReady }: { onReady: () => void }) {
   const box = useRef<HTMLDivElement>(null)
@@ -54,6 +55,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     }
     const zoomAt = (factor: number, px: number, py: number) => {
       trip = null
+      touched = true
       const [x, z] = toMap(view, screen, px, py)
       view.scale = Math.min(MAX_SCALE, Math.max(smallest(), view.scale * factor))
       const [x2, z2] = toMap(view, screen, px, py)
@@ -67,12 +69,19 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         clampView()
       } else trip = { from: { ...view }, to, start: performance.now() }
     }
-    mapControls.zoom = (factor) => travel({ ...view, scale: view.scale * factor })
+    mapControls.zoom = (factor) => {
+      touched = true
+      travel({ ...view, scale: view.scale * factor })
+    }
 
     // For test scripts that need to know where a place is on the screen.
     if (import.meta.env.MODE !== 'production') Object.assign(window, { mapPoint: (x: number, z: number) => toScreen(view, screen, x, z) })
 
-    let placed = false
+    /** The player's whole country, between the top bar and the panel. */
+    const home = (): View => ({ x: 0, z: 3, scale: Math.min(screen.width / 57, (screen.height - (screen.width < 720 ? 200 : 40)) / 52) })
+    mapControls.home = () => travel(home())
+    /** Keep fitting the country to the window until the player moves the map. */
+    let touched = false
     const resize = () => {
       const { width, height } = el.getBoundingClientRect()
       if (!width || !height) return
@@ -88,9 +97,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         c.style.top = i ? '0' : `${-MARGIN * height}px`
       })
       dirtyPage = true
-      // Open on the player's own country.
-      if (!placed) Object.assign(view, { x: 0, z: 2, scale: Math.min(width / 57, height / 54) })
-      placed = true
+      if (!touched) Object.assign(view, home())
       clampView()
     }
     const watcher = new ResizeObserver(resize)
@@ -137,7 +144,9 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     const unsubscribe = useGame.subscribe((s, before) => {
       dirtyTop = true
       if (s.game.cities.length !== before.game.cities.length) dirtyPage = true
+      if (s.game.day < before.game.day) mapControls.home()
       if (s.draft && !before.draft) {
+        touched = true
         // Come closer, and keep the circle clear of the panel.
         const scale = Math.max(view.scale, Math.min(40, screen.width / 9))
         const phone = screen.width < 720
@@ -148,6 +157,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     // Fingers and mouse
     let mode: 'pan' | 'size' | 'move' | null = null
     let travelled = 0
+    let from = { x: 0, y: 0 }
     let pinch = 0
     let grab = [0, 0]
     const at = (e: PointerEvent | WheelEvent) => {
@@ -171,6 +181,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       trip = null
       if (fingers.size === 1) {
         travelled = 0
+        from = p
         mode = what(p.x, p.y, e.pointerType !== 'mouse')
         const { draft } = useGame.getState()
         if (draft) {
@@ -195,7 +206,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         return
       }
       fingers.set(e.pointerId, p)
-      travelled += Math.hypot(p.x - old.x, p.y - old.y)
+      travelled = Math.max(travelled, Math.hypot(p.x - from.x, p.y - from.y))
       const { draft, changeDraft } = useGame.getState()
       if (fingers.size >= 2) {
         const [a, b] = [...fingers.values()]
@@ -211,6 +222,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         const [x, z] = toMap(view, screen, p.x - grab[0], p.y - grab[1])
         changeDraft({ x, z })
       } else if (travelled > TAP_MOVE) {
+        touched = true
         view.x -= (p.x - old.x) / view.scale
         view.z -= (p.y - old.y) / view.scale
         clampView()

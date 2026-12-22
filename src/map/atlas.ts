@@ -23,6 +23,8 @@ export interface Atlas {
   waterlines: { path: Path2D; alpha: number }[]
   borders: Path2D
   homeBorder: Path2D
+  /** Everything outside the player's country. */
+  abroad: Path2D
   states: Path2D
   rivers: { path: Path2D; width: number }[]
   lake: Path2D
@@ -171,11 +173,16 @@ export function buildAtlas(): Atlas {
   }
   lake.closePath()
 
+  const homeLines = contour(inside[0])
+  const abroad = toPath(homeLines)
+  abroad.rect(-H, -H, 2 * H, 2 * H)
+
   return {
+    abroad,
     land: toPath(contour(coast)),
     waterlines: [[-1, 0.5], [-2.1, 0.32], [-3.5, 0.2], [-5.2, 0.12]].map(([level, alpha]) => ({ path: toPath(contour(coast, level)), alpha })),
     borders: toPath(inside.slice(1).flatMap((grid) => contour(grid))),
-    homeBorder: toPath(contour(inside[0])),
+    homeBorder: toPath(homeLines),
     states,
     // Rivers get wider on their way to the sea.
     rivers: RIVERS.flatMap((river) => {

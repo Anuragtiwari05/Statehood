@@ -45,7 +45,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .zoom { position: fixed; right: max(14px, env(safe-area-inset-right)); top: calc(74px + env(safe-area-inset-top)); display: grid; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 6px; }
 .zoom button { width: 44px; padding: 0; border: 0; font-size: 1.5rem; line-height: 1; }
-.zoom button + button { border-top: 1px solid var(--rule); border-radius: 0 0 5px 5px; }
+.zoom button { display: grid; place-items: center; border-radius: 0; }
+.zoom button + button { border-top: 1px solid var(--rule); }
 
 .quiet, .ask { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); background: var(--paper); }
 .quiet { font-weight: 500; border-color: transparent; }

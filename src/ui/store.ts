@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { CITY, TIME } from '../game/balance'
-import { advance, foundCity, newGame, passTimeAway, type AwayReport, type Game } from '../game/game'
+import { advance, foundCity, newGame, passTimeAway, suggestSite, type AwayReport, type Game } from '../game/game'
 import { deleteSave, readSave, writeSave } from '../game/save'
 
 export interface Draft {
@@ -35,6 +35,8 @@ interface State {
   tapCity: (id: number) => void
   clear: () => void
   startDraft: () => void
+  /** Let the game pick a good place, ready to name. */
+  suggest: () => void
   changeDraft: (change: Partial<Draft>) => void
   build: () => void
   restart: () => void
@@ -99,6 +101,11 @@ export const useGame = create<State>((set, get) => {
     startDraft: () => {
       const { spot } = get()
       if (spot) set({ draft: { ...spot, radius: CITY.startRadius, name: '' }, spot: null, selected: null })
+    },
+    suggest: () => {
+      const site = suggestSite(get().game.cities)
+      if (site) set({ spot: { x: site.x, z: site.z } })
+      get().startDraft()
     },
     changeDraft: (change) => {
       const { draft } = get()
