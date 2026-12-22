@@ -2,6 +2,7 @@ import { CITY, CITY_VIEW, RAILWAY } from './balance'
 import { cityLines, readLine } from './cityLines'
 import { COUNTRIES, insideRegion } from './countries'
 import type { City, Game } from './game'
+import { remember } from './gov'
 import { coastDistance, forest, LAKE, landHeight, riverDistance } from './land'
 import { makePath } from './path'
 
@@ -249,6 +250,15 @@ export const cityPassengers = (game: Pick<Game, 'cities' | 'railways'>, id: numb
 
 // Building and closing
 
+/** The cities that are joined to this one, and in which direction their line leaves. */
+export const cityLinks = (game: Pick<Game, 'cities' | 'railways'>, id: number) =>
+  game.railways
+    .filter((r) => r.a === id || r.b === id)
+    .map((r) => {
+      const [here, there] = [id, r.a === id ? r.b : r.a].map((n) => game.cities.find((c) => c.id === n)!)
+      return { name: there.name, x: there.x - here.x, z: there.z - here.z }
+    })
+
 export const lineBetween = (railways: Railway[], a: number, b: number) => railways.find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a))
 
 /** Why these two cities cannot be joined, or an empty text. */
@@ -264,7 +274,8 @@ export function buildRailway(game: Game, a: number, b: number, points: [number, 
   const check = checkRoute(points)
   if (whyNoLine(game, a, b) || !check.ok || check.cost > game.money) return null
   const line: Railway = { id: game.nextId, a, b, points, paid: check.cost, day: game.day }
-  return { ...game, money: game.money - check.cost, railways: [...game.railways, line], nextId: game.nextId + 1 }
+  const names = [a, b].map((id) => game.cities.find((c) => c.id === id)!.name)
+  return remember({ ...game, money: game.money - check.cost, railways: [...game.railways, line], nextId: game.nextId + 1 }, `The railway joins ${names[0]} and ${names[1]}.`, true)
 }
 
 export function closeRailway(game: Game, id: number): Game | null {
@@ -278,4 +289,19 @@ export function reachableByRail(railways: Pick<Railway, 'a' | 'b'>[], from: numb
   const seen = new Set([from])
   for (const id of seen) for (const r of railways) if (r.a === id || r.b === id) seen.add(r.a === id ? r.b : r.a)
   return seen
+}
+
+/** After a new railway bridge, lines of this city may leave on the other side. They move there when that is much shorter. */
+export function shorterLines(game: Game, id: number): Game {
+  const long = (points: [number, number][]) => points.reduce((sum, p, n) => (n ? sum + Math.hypot(p[0] - points[n - 1][0], p[1] - points[n - 1][1]) : 0), 0)
+  let changed = false
+  const railways = game.railways.map((r) => {
+    if (r.a !== id && r.b !== id) return r
+    const [a, b] = [r.a, r.b].map((c) => game.cities.find((o) => o.id === c)!)
+    const points = bestRoute(game.cities, a, b)
+    if (!points || long(points) > long(r.points) * 0.93) return r
+    changed = true
+    return { ...r, points }
+  })
+  return changed ? { ...game, railways } : game
 }

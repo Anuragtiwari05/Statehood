@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { checkSite } from '../game/game'
+import { statesOf } from '../game/gov'
+import { DEPOSITS } from '../game/works'
 import { checkRoute, lineBetween, hasStation } from '../game/railway'
 import { useGame } from '../ui/store'
-import { buildAtlas, MAP_HALF, type Atlas } from './atlas'
-import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, type Screen, type View } from './draw'
+import { buildAtlas, MAP_HALF, stateLines, type Atlas } from './atlas'
+import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, workWidth, type Screen, type View } from './draw'
 
 const MAX_SCALE = 64
 /** Fingers are less exact than a mouse. */
@@ -155,7 +157,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       const still = !trip && !fingers.size && now - movedAt > 160
       const low = Math.min(spareX / screen.width, spareY / screen.height) < MARGIN * 0.5
       if (dirtyPage || spareX < 0 || spareY < 0 || grown > 1.7 || (still && (grown !== 1 || low))) {
-        drawPage(g, atlas, view, sheet, s.game.cities, s.game.railways)
+        drawPage(g, atlas, view, sheet, s.game.cities, s.game.railways, s.game.works, s.game.gov.states)
         Object.assign(drawn, view)
         page.current!.style.transform = ''
         dirtyPage = false
@@ -164,7 +166,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       }
       if (dirtyTop) {
         const d = s.draft
-        const plan = d && { x: d.x, z: d.z, radius: d.radius, ok: checkSite(s.game.cities, d.x, d.z, d.radius).ok }
+        const plan = d && { x: d.x, z: d.z, radius: d.radius, ok: checkSite(s.game, d.x, d.z, d.radius).ok }
         const l = s.line
         const line = l && {
           ...l,
@@ -172,14 +174,18 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
           open: s.game.cities.filter((c) => c.id !== l.from && hasStation(c) && !lineBetween(s.game.railways, l.from, c.id)).map((c) => c.id),
         }
         const chosen = s.game.railways.find((r) => r.id === s.railway) ?? null
-        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now })
+        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, works: s.game.works, work: s.work, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now })
         dirtyTop = moving
       }
     }
 
     const unsubscribe = useGame.subscribe((s, before) => {
       dirtyTop = true
-      if (s.game.cities.length !== before.game.cities.length || s.game.railways !== before.game.railways) dirtyPage = true
+      if (s.game.cities.length !== before.game.cities.length || s.game.railways !== before.game.railways || s.game.works.length !== before.game.works.length) dirtyPage = true
+      if (atlas && s.game.gov.states !== before.game.gov.states) {
+        atlas.states = stateLines(statesOf(s.game.gov))
+        dirtyPage = true
+      }
       if (s.game.day < before.game.day) mapControls.home()
       if (s.inside === null && before.inside !== null && before3D) {
         trip = { from: { ...view }, to: before3D, start: performance.now(), length: calm ? 1 : 900 }
@@ -214,6 +220,18 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
         const [cx, cy] = toScreen(view, screen, c.x, c.z)
         const w = Math.max(44, iconWidth(view, c.population)) + room
         return Math.hypot(p.x - cx, p.y - cy) < c.radius * view.scale + room || (Math.abs(p.x - cx) < w / 2 && p.y < cy + 14 && p.y > cy - w)
+      })
+    const workAt = (p: { x: number; y: number }) =>
+      useGame.getState().game.works.find((k) => {
+        const [cx, cy] = toScreen(view, screen, k.x, k.z)
+        const w = Math.max(40, workWidth(view, k.size))
+        return Math.abs(p.x - cx) < w / 2 && p.y < cy + 16 && p.y > cy - w * 0.6
+      })
+    /** Coal, iron or oil under the finger. */
+    const depositAt = (p: { x: number; y: number }) =>
+      DEPOSITS.find((d) => {
+        const [cx, cy] = toScreen(view, screen, d.x, d.z)
+        return Math.hypot(p.x - cx, p.y - cy) < 24
       })
     /** A railway under the finger. */
     const railwayAt = (p: { x: number; y: number }) =>
@@ -328,9 +346,12 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       const hit = cityAt(p)
       if (hit) return s.tapCity(hit.id)
       if (s.line) return
+      const work = workAt(p)
+      if (work) return s.tapWork(work.id)
       const line = railwayAt(p)
+      const deposit = depositAt(p)
       if (line) s.tapRailway(line.id)
-      else s.tapLand(x, z)
+      else s.tapLand(deposit?.x ?? x, deposit?.z ?? z)
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
@@ -370,6 +391,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       await Promise.all([...MAP_FONTS.map((f) => document.fonts.load(f)), new Promise((r) => setTimeout(r, 30))]).catch(() => {})
       if (stopped) return
       atlas = buildAtlas()
+      atlas.states = stateLines(statesOf(useGame.getState().game.gov))
       dirtyPage = dirtyTop = true
       frame = requestAnimationFrame((now) => {
         draw(now)

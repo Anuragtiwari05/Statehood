@@ -1,6 +1,7 @@
 import type { Relief } from '../game/cityLand'
 import type { Kind } from '../game/builds'
-import { BUILDS, isBridge } from '../game/builds'
+import { BUILDS, isBridge, sizeOf } from '../game/builds'
+import { RAIL_BRIDGE, TRACK_OFF, type RailGap } from '../game/cityLines'
 import type { Crossing } from '../game/cityPlan'
 import type { Placed } from '../game/game'
 import { BRIDGE_HEIGHT, siteLevel } from './ground'
@@ -16,7 +17,7 @@ export interface Piece {
 }
 
 /** Models that are frames or vehicles: no lit windows, and no simple block when far away. */
-export const isFrame = (model: string) => /^(bridge|crane|plane|ship|containers)/.test(model)
+export const isFrame = (model: string) => /^(bridge|crane|plane|ship|containers|army_truck|tank|garbage_truck|tower_crane)/.test(model)
 
 interface Part {
   model: string
@@ -26,6 +27,8 @@ interface Part {
   turn?: number
   y?: number
   scale?: number
+  /** Stands here from this size on. */
+  from?: number
 }
 
 const HALF = Math.PI / 2
@@ -49,6 +52,41 @@ const PARTS: Partial<Record<Kind, Part[]>> = {
     { model: 'warehouse', p: 118, q: 18 },
     { model: 'warehouse', p: -117, q: 18, scale: 0.86 },
   ],
+  power: [
+    { model: 'powerhouse', p: 0, q: -4 },
+    { model: 'powerhouse', p: -43, q: -4, from: 3 },
+    { model: 'powerhouse', p: 43, q: -4, from: 5 },
+  ],
+  water: [
+    { model: 'waterworks', p: -12, q: 0 },
+    { model: 'water_tower', p: 51, q: -18 },
+    { model: 'water_tower', p: 51, q: 2, from: 3 },
+    { model: 'water_tower', p: 51, q: 21, from: 5 },
+  ],
+  hospital: [
+    { model: 'hospital', p: -25, q: -4 },
+    { model: 'hospital', p: 25, q: -4, from: 4 },
+  ],
+  school: [{ model: 'school', p: 0, q: -2 }],
+  police: [{ model: 'police', p: 0, q: -3 }],
+  cleaning: [
+    { model: 'warehouse', p: -14, q: 0, scale: 0.8 },
+    ...[1, 2, 3, 4, 5, 6].map((n) => ({ model: 'garbage_truck', p: 12 + ((n - 1) % 2) * 11, q: 17 - ((n - 1) >> 1) * 12, turn: HALF, from: n })),
+  ],
+  factory: [
+    { model: 'factory', p: 0, q: -22 },
+    { model: 'factory', p: 0, q: 20, turn: Math.PI, from: 4 },
+    { model: 'containers', p: -25, q: 24 },
+  ],
+  army: [
+    ...[-60, -32, -4].flatMap((p) => [
+      { model: 'barracks', p, q: -27 },
+      { model: 'barracks', p, q: -11 },
+    ]),
+    { model: 'hangar', p: 48, q: -6, scale: 0.85 },
+    ...[-64, -56, -48, -40].map((p) => ({ model: 'army_truck', p, q: 22 })),
+    ...[-22, -10, 2].map((p) => ({ model: 'tank', p, q: 22, turn: -HALF })),
+  ],
   parliament: [{ model: 'gov_parliament', p: 0, q: -3 }],
   office: [{ model: 'gov_office', p: 0, q: -2 }],
   bank: [{ model: 'gov_bank', p: 0, q: -1 }],
@@ -57,6 +95,12 @@ const PARTS: Partial<Record<Kind, Part[]>> = {
   court: [{ model: 'gov_court', p: 0, q: -3 }],
   defence: [{ model: 'gov_defence', p: 0, q: 0 }],
 }
+
+const GOTHIC: Part[] = [
+  { model: 'gov_gothic', p: -8, q: 0, scale: 0.82 },
+  { model: 'clock_tower', p: 36, q: 24 },
+]
+const partsOf = (placed: Pick<Placed, 'kind' | 'size' | 'look'>) => (placed.kind === 'parliament' && placed.look === 'british' ? GOTHIC : (PARTS[placed.kind as Kind] ?? []).filter((p) => (p.from ?? 1) <= sizeOf(placed) && !(placed.kind === 'factory' && p.model === 'containers' && sizeOf(placed) >= 4)))
 
 /** How each bridge model is stretched over the river. deck: height of its road. inner: room between the railings. tile: best length of one piece. */
 const BRIDGES: Partial<Record<Kind, { long: number; deck: number; inner: number; room: number; tile?: number; tall: [number, number] }>> = {
@@ -67,15 +111,20 @@ const BRIDGES: Partial<Record<Kind, { long: number; deck: number; inner: number;
   bridge_susp: { long: 443, deck: 29.4, inner: 21.6, room: 0.4, tall: [0.52, 0.42] },
 }
 
-export const modelsOf = (kind: Kind) => (isBridge(kind) ? [kind as string] : [...new Set((PARTS[kind] ?? []).map((p) => p.model))])
+/** The steel frames of a railway bridge, and the piers under their ends. */
+const RAIL_SPAN = { model: 'bridge_truss', long: 76, inner: 5.7, tall: 1.06, best: 56 }
+const PIER = { model: 'bridge_beam', long: 40, wide: 32.3, top: 33, tall: 0.42 }
+
+export const modelsOf = (placed: Pick<Placed, 'kind' | 'size' | 'look'>) => (placed.kind === 'rail_bridge' ? [RAIL_SPAN.model, PIER.model] : isBridge(placed.kind) ? [placed.kind] : [...new Set(partsOf(placed).map((p) => p.model))])
 
 /** Everything that stands on the ground of something the player built. */
-export function piecesOf(placed: Placed, land: Relief, crossing?: Crossing): Piece[] {
+export function piecesOf(placed: Placed, land: Relief, crossing?: Crossing, gap?: RailGap): Piece[] {
   const kind = placed.kind as Kind
+  if (kind === 'rail_bridge') return gap ? railBridgePieces(gap) : []
   if (isBridge(kind)) return crossing ? bridgePieces(kind, crossing) : []
   const [c, s] = [Math.cos(placed.turn), Math.sin(placed.turn)]
   const level = siteLevel(placed, land)
-  return (PARTS[kind] ?? []).map(({ model, p, q, turn = 0, y = 0, scale = 1 }) => ({
+  return partsOf(placed).map(({ model, p, q, turn = 0, y = 0, scale = 1 }) => ({
     model,
     x: placed.x + p * c + q * s,
     y: level + y,
@@ -83,6 +132,25 @@ export function piecesOf(placed: Placed, land: Relief, crossing?: Crossing): Pie
     turn: placed.turn + turn,
     stretch: [scale, scale, scale],
   }))
+}
+
+function railBridgePieces({ way, length }: RailGap): Piece[] {
+  const count = Math.max(1, Math.round(length / RAIL_SPAN.best))
+  const at = (t: number) => {
+    const s = t * (way.length - 1)
+    const n = Math.min(way.length - 2, Math.floor(s))
+    return [way[n][0] + (way[n + 1][0] - way[n][0]) * (s - n), way[n][1] + (way[n + 1][1] - way[n][1]) * (s - n)]
+  }
+  const wide = (TRACK_OFF * 2 + 6.6) / RAIL_SPAN.inner
+  const pieces: Piece[] = []
+  for (let n = 0; n < count; n++) {
+    const [a, b] = [at(n / count), at((n + 1) / count)]
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const turn = -Math.atan2(b[1] - a[1], b[0] - a[0])
+    pieces.push({ model: RAIL_SPAN.model, x: (a[0] + b[0]) / 2, y: RAIL_BRIDGE - 0.95 * RAIL_SPAN.tall, z: (a[1] + b[1]) / 2, turn, stretch: [long / RAIL_SPAN.long, RAIL_SPAN.tall, wide] })
+    if (n) pieces.push({ model: PIER.model, x: a[0], y: RAIL_BRIDGE - 1.2 - PIER.top * PIER.tall, z: a[1], turn, stretch: [6 / PIER.long, PIER.tall, (TRACK_OFF * 2 + 5) / PIER.wide] })
+  }
+  return pieces
 }
 
 function bridgePieces(kind: Kind, crossing: Crossing): Piece[] {
@@ -111,7 +179,7 @@ function bridgePieces(kind: Kind, crossing: Crossing): Piece[] {
 
 /** Small trees around government buildings, in metres from the middle. */
 export function siteTrees(kind: Kind): [number, number][] {
-  if (BUILDS[kind].group !== 'government') return []
+  if (BUILDS[kind].group !== 'government' && kind !== 'hospital' && kind !== 'school') return []
   const [w, d] = BUILDS[kind].size!
   const list: [number, number][] = []
   for (let p = -w / 2 + 5; p <= w / 2 - 5; p += 9) if (Math.abs(p) > 13) list.push([p, d / 2 - 2.6])

@@ -1,9 +1,11 @@
 import { cityLevel, type City } from '../game/game'
 import { COUNTRIES } from '../game/countries'
 import { NEIGHBOUR_TOWNS } from '../game/land'
+import type { NewState } from '../game/gov'
 import { groundAt, railwayRoute, type Railway } from '../game/railway'
+import { DEPOSITS, WORK_NAMES, type Work } from '../game/works'
 import { MAP_HALF, type Atlas } from './atlas'
-import { drawCity, drawFlag, iconSize, stamp } from './glyphs'
+import { drawCity, drawDeposit, drawFlag, drawWork, iconSize, stamp } from './glyphs'
 import { EDGE, INK } from './ink'
 import { COUNTRY_NAMES, RANGE_NAMES, STATE_NAMES, WATER_NAMES, type Name } from './names'
 
@@ -147,7 +149,7 @@ function bridgesOf(r: Railway) {
 }
 
 /** The printed page: everything that only changes when the player moves the map. */
-export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[], railways: Railway[]) {
+export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[], railways: Railway[], works: Work[], states: NewState[]) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.globalAlpha = 1
   g.fillStyle = INK.seaFar
@@ -230,6 +232,7 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
   for (const d of atlas.glyphs) {
     if (d.x < x0 - 3 || d.x > x1 + 3 || d.z < z0 - 1 || d.z > z1 + 6) continue
     if (cities.some((c) => Math.hypot(c.x - d.x, c.z - d.z + d.width * 0.3) < c.radius * 0.92)) continue
+    if (works.some((w) => Math.abs(w.x - d.x) < 1.5 && Math.abs(w.z - d.z) < 1.2)) continue
     if (NEIGHBOUR_TOWNS.some((t) => Math.abs(t.x - d.x) < 2.6 && Math.abs(t.z - d.z) < 2)) continue
     stamp(g, d.sprite, d.x, d.z, d.width, d.width * v.scale * s.ratio)
   }
@@ -252,6 +255,11 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
   const close = fade(v.scale, 5.8, 6.1)
   word(g, v, s, { text: COUNTRIES[0].name, x: 0, z: 3, size: 4, space: 0.3, bend: 0.2 }, caps, '#94590a', 1 - close, 0.8)
   STATE_NAMES.forEach((n) => word(g, v, s, n, caps, '#7a5a1e', close * 0.72, 0.5, 11))
+  // New states have their name above their city.
+  for (const n of states) {
+    const radius = cities.find((c) => c.id === n.city)?.radius ?? 2
+    word(g, v, s, { text: n.name, x: n.x, z: n.z - radius - 1.7, size: 1.5, space: 0.3, bend: 0.2, most: 26 }, caps, '#7a5a1e', close * 0.72, 0.5, 11)
+  }
 }
 
 /** The railway that the player plans or taps. */
@@ -289,6 +297,9 @@ export interface Plan {
 /** Icons grow with the map, but slower than the land does. */
 export const iconWidth = (v: View, population: number) => iconSize(population) * Math.min(2.1, Math.max(0.85, (v.scale / 16) ** 0.55))
 
+/** Farms and mines grow a little with the zoom, like cities. */
+export const workWidth = (v: View, size: number) => (36 + size * 5) * Math.min(1.9, Math.max(0.72, (v.scale / 16) ** 0.55))
+
 function cityLabel(g: Ctx, x: number, y: number, name: string, count: string, big: boolean, strong: boolean) {
   g.textAlign = 'left'
   g.textBaseline = 'alphabetic'
@@ -306,7 +317,7 @@ function cityLabel(g: Ctx, x: number, y: number, name: string, count: string, bi
 }
 
 /** Cities, the chosen spot and the circle of a new city. Drawn again whenever the game moves on. */
-export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number }) {
+export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; works: Work[]; work: number | null; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number }) {
   g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
   g.clearRect(0, 0, s.width, s.height)
   let moving = false
@@ -360,6 +371,34 @@ export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[];
     g.strokeStyle = INK.line
     g.stroke()
     g.setLineDash([])
+  }
+  // What lies in the ground, and the farms and mines.
+  for (const d of DEPOSITS) {
+    if (v.scale < 5 || !state.cities.length || state.works.some((w) => w.x === d.x && w.z === d.z)) continue
+    const [x, y] = toScreen(v, s, d.x, d.z)
+    const w = v.scale > 11 ? 26 : 20
+    g.save()
+    g.translate(x, y)
+    g.scale(w, w)
+    drawDeposit(g, d.kind)
+    g.restore()
+    cityLabel(g, x + w * 0.62, y + 4, d.kind[0].toUpperCase() + d.kind.slice(1), '', false, false)
+  }
+  for (const k of [...state.works].sort((a, b) => a.z - b.z)) {
+    const [x, y] = toScreen(v, s, k.x, k.z)
+    const w = workWidth(v, k.size)
+    if (state.work === k.id) {
+      g.beginPath()
+      g.ellipse(x, y, w * 0.72, w * 0.42, 0, 0, 7)
+      g.fillStyle = 'rgba(240,179,46,0.5)'
+      g.fill()
+    }
+    g.save()
+    g.translate(x, y)
+    g.scale(w, w)
+    drawWork(g, k.kind, k.size)
+    g.restore()
+    if (v.scale > 11) cityLabel(g, x + w * 0.6, y + 5, WORK_NAMES[k.kind], '', false, false)
   }
   for (const c of [...state.cities].sort((a, b) => a.z - b.z)) {
     const [x, y] = toScreen(v, s, c.x, c.z)

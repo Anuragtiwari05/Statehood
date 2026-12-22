@@ -89,7 +89,7 @@ Build -> earn -> people ask for more -> you decide -> build again, while the nei
 
 ### States
 - The country is divided into states. Each has a mood (0 to 100) and a chief minister who supports or opposes you.
-- People can demand a new state. If you agree, you draw its border yourself, choose its capital and pass a bill.
+- People can demand a new state. If you agree, you bring a bill, name the state and choose its capital. When it passes, its border and name appear on the map. (Drawing the border by hand can come later.)
 
 ---
 
@@ -175,6 +175,10 @@ More people means more tax, but also more need for food, hospitals, schools, pow
 
 ## 5. Railways
 
+**River in the way:** the tracks stop at the river. A **railway bridge** (in the Bridges group) takes them over it, and the line on the map then leaves the city on that side when that is shorter.
+
+**Direction:** trains leave a city on the side of the city they go to. A sign over each train says "To" or "From" that city. Cars stop at the crossing until the train has passed.
+
 A railway can only join **two cities that both have a station**. Stations are built inside each city. The game finds the best way over the country map, or the player draws the line with a finger or mouse. On the map it is only a line. Trains are seen only inside a city: they arrive, stop at the station and leave.
 
 Before building, show cost, expected passengers and expected profit per day.
@@ -211,13 +215,21 @@ The player builds the station, airport, port and government buildings by hand. T
 | Army base | Trains soldiers and tanks |
 | Airport | Planes |
 
-Buildings need repairs. Without them they earn less.
+**Where they are built**
+- **On the country map, as drawn icons:** farms on any good free land, and coal mines, iron mines and one oil well. Coal, iron and oil lie only in marked places. Each has 4 sizes.
+- **Inside a city, in 3D:** power station, waterworks, hospital, school, police, cleaning depot, factory and army base. What was paid for on the map card gets its place by itself when the player enters the city: loud ones at the edge, the others near the people. Bigger sizes have more buildings.
+
+**Food.** Villages feed about a third as many people as live in them, and farms feed the rest. Missing food is bought abroad every day and pushes prices up a little. Food that is left over is sold. Nobody starves.
+
+**Factories** earn 70% without own coal, iron and oil, and up to 150% with all three. They stand still when power is short. What they do not need is sold abroad.
+
+**Repairs.** A building wears out in 3 years. The first 25% has no effect, then it slowly drops to 40% of its work. A full repair costs 35% of the price. The player repairs one building, one city or everything, or lets the finance ministry do it every month.
 
 ---
 
 ## 7. Government buildings
 
-The player builds these in the capital, where they stand as 3D landmarks. Tap one to go inside.
+The player builds these in the capital, where they stand as 3D landmarks. Tap one to go inside, or use the **Government** button at the top. The clock stops inside.
 
 | Building | What the player does there |
 |---|---|
@@ -227,16 +239,23 @@ The player builds these in the capital, where they stand as 3D landmarks. Tap on
 | **Revenue office** | Set taxes, see where money comes from |
 | **Finance ministry** | Budget day |
 | **Supreme court** | Can block an unfair bill |
-| **Defence HQ** | Army, border tension, attack plans |
+| **Defence HQ** | Army, border tension. Attack plans come with the war part |
 
 ### Central bank rules
 - **Low interest:** business and cities grow faster, but prices rise.
 - **High interest:** prices stay steady, but growth slows.
 - **Printing money:** instant cash, but prices rise for months and happiness falls.
 - Show inflation as one number. Above 10%, people start to protest.
+- **Loan:** up to the income of 120 days, at 3% more than the bank rate.
+
+### Tax and happiness
+- Normal tax is 10%. More tax brings money and makes people less happy. Lowering it works at once, raising it needs a bill when there is a parliament.
+- Happiness (0 to 100) stands at the top. It follows life in the cities of each state, tax, prices, laws and what the player answered to letters. Below 25 people protest: less work, blocked streets.
 
 ### Parliament design
-Chosen at the start. The other government buildings follow the same style.
+Chosen in the parliament room, at any time. It is only a look.
+
+Built so far: American and British outside and inside. Indian has its own hall inside. **Outside it still needs a model** with a free licence (CC Attribution or CC0, GLB). Search for "Parliament of India", "Rashtrapati Bhavan" or "Indian palace sandstone".
 
 | Style | Look |
 |---|---|
@@ -254,12 +273,17 @@ The design is only a look. It does not change power or bonuses.
 
 Demands are the tasks of the game. They come from real problems in the player's country, never at random. If hospitals are short, people ask for hospitals. The player cannot say yes to everyone.
 
+They come as letters: at most one a month, at most 3 open, and only while somebody plays. A letter without an answer for 90 days counts as a no. When the problem is solved another way, the people thank the player.
+
 | Demand | If you agree | If you refuse |
 |---|---|---|
 | "We want our own state" | That area is happy, others may ask too | Protests, work slows |
 | "Our hospitals are too few" | Costs money, health improves | More deaths in the next disease |
 | "Our village has no train" | Costs money, may earn later | They vote for the opposition |
-| "Farmers want higher prices" | Farmers happy, city food costs more | Farmers block roads |
+| "Farmers want higher prices" (when many leave the villages) | Farmers happy, city food costs more | Farmers block roads |
+| Any other service is too small, such as water or schools | Costs money, it gets built or bigger | People there are angry for half a year |
+| "Taxes are too high" / "Everything gets more expensive" | Lower tax / higher bank rate | People everywhere are angry |
+| "Our buildings fall apart" / "We live too close together" | Repairs / new land | People there are angry |
 
 ---
 
@@ -279,8 +303,12 @@ Demands are the tasks of the game. They come from real problems in the player's 
 4. Members vote. Show the count seat by seat.
 5. If it passes, the country changes. If it fails, support drops.
 
+**Built so far:** tax, new state, and nine laws: school meals, eight-hour day, cheap homes, city buses, clean rivers, fair prices for farmers, bigger army, ban on protests, taking land without paying. The Supreme court stops the last two and any tax above 18%.
+
+**Promises** have 180 days. A kept one makes people happy. A broken one costs happiness and 2 seats, and stands in the history book.
+
 ### Budget day
-Once a game year, split the money between army, health, education and railways.
+Once a game year, split the money between army, health, education and railways. The budget is 8% of what the country earns. A quarter for each is normal.
 
 ### Elections
 Every 4 game years. Give speeches and make promises. The game stores every promise. Broken promises cost votes next time.
@@ -398,15 +426,15 @@ Built in this order, and shown after each step:
 3. Placing railway line, station, airport, port, bridges and government buildings.
 4. Joining two cities by rail and earning money from it.
 
-All four steps are done. The city score, services and weather rules are done and stand on the city card. Still to come: arrows and moving lines on the map, then localities, services, building sites and empty houses in the 3D city. Saving and time away work from step 1. Resources and other buildings follow.
+All four steps are done. The city score, services and weather rules are done and stand on the city card. Services, army base, farms, mines and repairs are done too. Still to come: arrows and moving lines on the map, then localities, building sites and empty houses in the 3D city. Saving and time away work from step 1.
 **Done when:** founding cities, joining them and watching money and people grow feels fun.
 
 ### Stage 2: People
-States, moods, chief ministers, demands, new state borders.
+States, moods, chief ministers, demands, new state borders. *Done except chief ministers.*
 **Done when:** the player has to say no to someone and feels it.
 
 ### Stage 3: Politics
-Government types, three parliament designs, government buildings, bills, central bank, budget day, elections.
+Government types, three parliament designs, government buildings, bills, central bank, budget day, elections. *Done except government types, elections and the outside of the Indian parliament.*
 **Done when:** a bill can fail and the player wants to try again.
 
 ### Stage 4: Neighbours

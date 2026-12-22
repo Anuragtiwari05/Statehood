@@ -5,6 +5,8 @@ import { cityCapacity } from './area'
 import type { City, Game } from './game'
 import { coastDistance, forest, landHeight, riverDistance } from './land'
 import { clamp, smoothstep } from './noise'
+import { rulesOf } from './gov'
+import { PLAIN, type Rules } from './rules'
 import { weatherAt, type Weather } from './weather'
 
 export type Part = keyof typeof SCORE.parts
@@ -75,10 +77,10 @@ export interface CityState {
 
 const points = (met: number) => 100 * met ** SCORE.short
 
-type Scored = Pick<City, 'x' | 'z' | 'radius' | 'population' | 'placed'>
+type Scored = Pick<City, 'x' | 'z' | 'radius' | 'population' | 'placed'> & { id?: number }
 
-/** Everything about how good life is in a city. links: other cities that people can reach by train. */
-export function cityState(city: Scored, weather: Weather, links = 0): CityState {
+/** Everything about how good life is in a city. links: other cities that people can reach by train. rules: what the government changes. */
+export function cityState(city: Scored, weather: Weather, links = 0, rules: Rules = PLAIN): CityState {
   const { population } = city
   const e = effects(city.placed)
   const place = placeOf(city)
@@ -102,9 +104,9 @@ export function cityState(city: Scored, weather: Weather, links = 0): CityState 
   const utilities = weaker * SCORE.weakerShare + stronger * (1 - SCORE.weakerShare)
   const crowded = SCORE.crowded * clamp((full - 1) / (CITY.tallest - 1))
   const safety = Math.min(100, points(met.police) + e.safety)
-  const living = clamp((points(met.hospital) + points(met.school) + safety + points(met.cleaning)) / 4 - crowded - (flood ? WEATHER.floodLiving : 0), 0, 100)
+  const living = clamp((points(met.hospital) + points(met.school) + safety + points(met.cleaning)) / 4 - crowded - (flood ? WEATHER.floodLiving : 0) + rules.living + (rules.local.get(city.id ?? -1)?.living ?? 0), 0, 100)
   const traffic = SCORE.traffic * clamp(Math.log(people / SCORE.trafficFrom) / Math.log(SCORE.trafficTo / SCORE.trafficFrom))
-  const transport = clamp(SCORE.roads - traffic + e.transport + Math.min(links, SCORE.mostRailLinks) * SCORE.railLink - (flood ? WEATHER.floodTransport : 0), 0, 100)
+  const transport = clamp(SCORE.roads - traffic + e.transport + Math.min(links, SCORE.mostRailLinks) * SCORE.railLink - (flood ? WEATHER.floodTransport : 0) + rules.transport, 0, 100)
   const comfort = (place.coast ? WEATHER.coast : place.hills ? WEATHER.hills : WEATHER.plain)[weather.season]
 
   const parts = {
@@ -148,7 +150,7 @@ export interface Day {
   moves: Move[]
 }
 
-type Country = Pick<Game, 'cities' | 'railways' | 'villages' | 'seed' | 'day'>
+type Country = Pick<Game, 'cities' | 'railways' | 'villages' | 'seed' | 'day' | 'gov' | 'works'>
 
 /** Cities that a train can reach from each city, also with a change of trains. */
 function groups(game: Country) {
@@ -165,7 +167,7 @@ function groups(game: Country) {
 export function stateOf(game: Country, city: City): CityState {
   const group = groups(game)
   const mine = group.get(city.id)
-  return cityState(city, weatherAt(game.seed, game.day), [...group.values()].filter((g) => g === mine).length - 1)
+  return cityState(city, weatherAt(game.seed, game.day), [...group.values()].filter((g) => g === mine).length - 1, rulesOf(game))
 }
 
 /** Births, deaths and moving on one day. Moving inside the country never makes or loses anybody. */
@@ -175,7 +177,8 @@ export function dayOf(game: Country): Day {
   const group = groups(game)
   const size = new Map<number, number>()
   for (const g of group.values()) size.set(g, (size.get(g) ?? 0) + 1)
-  const states = cities.map((c) => cityState(c, weather, size.get(group.get(c.id)!)! - 1))
+  const rules = rulesOf(game)
+  const states = cities.map((c) => cityState(c, weather, size.get(group.get(c.id)!)! - 1, rules))
   const changes: Change[] = cities.map((c, n) => ({ born: (((states[n].parts.living - PEOPLE.even) / 60) * PEOPLE.births * c.population) / 30, come: 0, go: 0, abroad: 0 }))
 
   // The villages stand at the end of the row.
@@ -204,7 +207,7 @@ export function dayOf(game: Country): Day {
     const want = flow.reduce((sum, row) => sum + row[j], 0)
     if (!want) return
     const room = clamp((CITY.tallest - states[j].full) / (CITY.tallest - 1))
-    const part = Math.min(1, ((PEOPLE.homes + c.population * PEOPLE.homesShare) * room) / want)
+    const part = Math.min(1, ((PEOPLE.homes + c.population * PEOPLE.homesShare) * room * rules.homes) / want)
     if (part < 1) for (const row of flow) row[j] *= part
   })
 
@@ -229,28 +232,30 @@ export function dayOf(game: Country): Day {
   return { states, changes, villages, moves }
 }
 
-let known: { cities: City[]; railways: Game['railways']; day: number; result: Day } | null = null
+let known: { cities: City[]; railways: Game['railways']; gov: Game['gov']; works: Game['works']; day: number; result: Day } | null = null
 /** The same as dayOf, but remembered until the next day or until something is built. For the screen. */
 export function today(game: Country): Day {
   const day = Math.floor(game.day)
-  if (known?.cities !== game.cities || known.railways !== game.railways || known.day !== day) known = { cities: game.cities, railways: game.railways, day, result: dayOf(game) }
+  if (known?.cities !== game.cities || known.railways !== game.railways || known.gov !== game.gov || known.works !== game.works || known.day !== day) known = { cities: game.cities, railways: game.railways, gov: game.gov, works: game.works, day, result: dayOf(game) }
   return known.result
 }
 
 export const net = (c: Change) => c.born + c.come - c.go - c.abroad
 
+const lastScores = new WeakMap<City[], number[]>()
+/** City scores of the day that has just ended. */
+export const scores = (cities: City[]) => lastScores.get(cities)
+
 /** The country one day later. */
 export function nextDay<T extends Country>(game: T): T {
   if (!game.cities.length) return game
-  const { changes, villages } = dayOf(game)
-  return {
-    ...game,
-    villages: game.villages + villages.come - villages.go,
-    cities: game.cities.map((c, n) => {
-      const population = Math.max(PEOPLE.fewest, c.population + net(changes[n]))
-      return { ...c, population, peak: Math.max(c.peak ?? c.population, population) }
-    }),
-  }
+  const { states, changes, villages } = dayOf(game)
+  const cities = game.cities.map((c, n) => {
+    const population = Math.max(PEOPLE.fewest, c.population + net(changes[n]))
+    return { ...c, population, peak: Math.max(c.peak ?? c.population, population) }
+  })
+  lastScores.set(cities, states.map((s) => s.score))
+  return { ...game, villages: game.villages + villages.come - villages.go, cities }
 }
 
 // Words for the player

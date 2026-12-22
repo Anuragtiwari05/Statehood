@@ -115,6 +115,130 @@ export const SERVICE = {
   gift: 1.15,
 }
 
+/** Farms, mines and oil wells on the country map. They have four sizes. */
+export const WORKS = {
+  /** People that a farm feeds on normal land. For mines: people in factories that they give work to. */
+  gives: [40_000, 100_000, 250_000, 600_000],
+  cost: { farm: [400, 1_100, 3_000, 8_000], coal: [900, 2_400, 6_500, 18_000], iron: [900, 2_400, 6_500, 18_000], oil: [1_400, 3_600, 9_500, 26_000] },
+  /** Running cost in one day for each of these people. */
+  upkeep: { farm: 0.0007, coal: 0.0005, iron: 0.0005, oil: 0.0006 },
+  /** Each person in a village grows food for this many people in a city. */
+  villageFood: 0.35,
+  /** Price of food for one person in one day, bought abroad and sold abroad. */
+  buyFood: 0.005,
+  sellFood: 0.0008,
+  /** Money in one day for coal, iron and oil that your own factories do not need, for each of these people. */
+  sellGoods: 0.001,
+  /** Factories earn this share without own coal, iron and oil, and this much more with all of it. */
+  poorGoods: 0.7,
+  richGoods: 0.8,
+  /** How good the land is for a farm, at least and at most. */
+  land: [0.5, 1.4],
+  /** Free land to leave around a farm or mine, and from a mine to its coal, iron or oil. */
+  gap: 1.3,
+  near: 1.6,
+}
+
+/** Buildings wear out. Repairs make them new again. */
+export const WEAR = {
+  /** Days until a new building is worn out. */
+  days: 1080,
+  /** Up to this share nobody feels it. A worn out building does this much of its work. */
+  fine: 0.25,
+  worst: 0.4,
+  /** Repairing a worn out building costs this share of its price. */
+  price: 0.35,
+}
+
+/** Running the country. */
+export const GOV = {
+  /** Percent of the income. Each percent above normal makes people this much less happy. */
+  tax: { normal: 10, least: 4, most: 25, mood: 2.2, fair: 18 },
+  /** Percent a year. business: change of all taxes for each percent. prices: change of inflation. homes: change of building speed. */
+  interest: { normal: 6, least: 1, most: 14, business: 0.012, prices: 0.8, homes: 0.05 },
+  /** Percent a year. It moves this share of the way in one day. Above the limit people protest. */
+  inflation: { normal: 3, drift: 0.012, most: 60, limit: 10, mood: 1.6, costs: 0.012, food: 5 },
+  /** Printing money brings the income of this many days, and pushes prices up for months. */
+  print: { days: 45, least: 1000, prices: 7, fade: 0.993, mood: 7, moodDays: 120 },
+  /** The country can borrow the income of this many days. The bank takes this much more than its own rate. */
+  loan: { days: 120, least: 3000, extra: 3 },
+  /** Share of the money earned that the yearly budget spends, and what each percent above or below a quarter changes. */
+  budget: { share: 0.08, even: 25, base: 3, living: 0.2, transport: 0.2, tax: 0.004, mood: 3 },
+  /** Schools make workers better. It takes this many days, and brings this much more tax. */
+  skill: { days: 1080, tax: 0.15 },
+  mood: { base: 52, score: 0.5, village: 48, drift: 0.04 },
+  /** People protest below this happiness. Protests take transport points and work. */
+  protest: { happy: 25, transport: 15, work: 0.08 },
+  army: { start: 1000, perBase: 6000, days: 240, cost: 0.03, power: [40_000, 12_000, 9_000, 18_000], tension: [45, 15, 8, 30], guard: 16, drift: 0.02 },
+  /** Members of parliament, and how many are in the player's party at the start. */
+  seats: 100,
+  own: 54,
+  leastOwn: 30,
+  vote: { own: 0.8, other: 0.1, happy: 0.006, popularOwn: 0.15, popularOther: 0.2, softOwn: 0.06, softOther: 0.16, promiseOwn: 0.03, promiseOther: 0.22 },
+  /** A bill that was made softer does this share of its work. */
+  soft: 0.6,
+  failMood: 5,
+  promiseDays: 180,
+}
+
+export interface LawNumbers {
+  /** From -1, nobody likes it, to 1, everybody likes it. */
+  popular: number
+  /** The Supreme court blocks it. */
+  unfair?: boolean
+  /** Money in one day for each person in a city. */
+  person?: number
+  mood?: number
+  living?: number
+  transport?: number
+  /** Shares: faster schools, more goods, more homes, more food, more tax, more soldiers. */
+  skill?: number
+  goods?: number
+  homes?: number
+  food?: number
+  tax?: number
+  army?: number
+  /** Percent of inflation. */
+  prices?: number
+  /** Share off the price of new land for a city. */
+  land?: number
+}
+export const LAWS = {
+  meals: { popular: 0.5, person: 0.0012, living: 2, mood: 4, skill: 0.5 },
+  hours: { popular: 0.5, tax: -0.05, mood: 6 },
+  homes: { popular: 0.4, person: 0.0008, homes: 0.3, mood: 2 },
+  buses: { popular: 0.3, person: 0.0012, transport: 8, mood: 1 },
+  rivers: { popular: 0.2, goods: -0.15, living: 4, mood: 2 },
+  farmers: { popular: 0.15, food: 0.2, prices: 1, mood: 2 },
+  troops: { popular: -0.3, army: 0.5, mood: -2 },
+  silence: { popular: -0.5, mood: -8, unfair: true },
+  land: { popular: -0.6, land: 0.5, mood: -8, unfair: true },
+} satisfies Record<string, LawNumbers>
+
+/** What people ask for. */
+export const DEMANDS = {
+  most: 3,
+  /** Days between two letters, days until a letter counts as refused, and days until the same people ask again. */
+  every: 30,
+  /** Days before the same city asks for another service. */
+  city: 60,
+  wait: 90,
+  again: 240,
+  /** People ask for a service when less than this share of the need is met. */
+  met: 0.85,
+  yes: 9,
+  no: -10,
+  moodDays: 180,
+  /** After a no. */
+  sick: { living: 10, days: 120 },
+  roads: { transport: 25, days: 20 },
+  strike: { work: 0.2, days: 60 },
+  prices: { points: 1.5, days: 240 },
+  lostSeats: 2,
+  trainPeople: 8000,
+  statePeople: 50_000,
+}
+
 /** Seasons are 90 days: spring, summer, autumn, winter. */
 export const WEATHER = {
   seasonDays: 90,
@@ -206,10 +330,12 @@ export const BUILD = {
   police: service('police'),
   cleaning: service('cleaning'),
   factory: service('factory'),
+  army: { cost: 1200, upkeep: 6, jobs: 1500, safety: 5 },
   rail: { cost: 80, perMetre: 0.1, upkeep: 1 },
   station: { cost: 100, upkeep: 1, jobs: 200, transport: 15 },
   airport: { cost: 1500, upkeep: 12, perPerson: 0.0035, jobs: 2500, transport: 12 },
   port: { cost: 900, upkeep: 8, income: 40, perPerson: 0.001, jobs: 3000, transport: 4 },
+  rail_bridge: { cost: 200, perMetre: 3, upkeep: 2 },
   bridge_beam: { cost: 60, perMetre: 1.6, upkeep: 1, transport: 3 },
   bridge_arch: { cost: 80, perMetre: 2.2, upkeep: 1, income: 3, transport: 3 },
   bridge_truss: { cost: 80, perMetre: 2, upkeep: 1.5, income: 2, transport: 3 },

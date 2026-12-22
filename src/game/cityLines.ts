@@ -78,12 +78,31 @@ export interface RailPath {
   length: number
   /** True when it leaves the city on at least one side. */
   leaves: boolean
+  /** Places where the line meets the river. */
+  gaps: RailGap[]
+}
+
+/** A place where a railway bridge can stand, or stands already. */
+export interface RailGap {
+  id: string
+  a: [number, number]
+  b: [number, number]
+  middle: [number, number]
+  length: number
+  built: boolean
+  /** The way over the water, for the pieces of the bridge. */
+  way: [number, number][]
 }
 
 const STEP = 10
+/** Height of the tracks on a bridge, and the longest one in metres. */
+export const RAIL_BRIDGE = 6.4
+const LONGEST = 330
+/** Before and after a bridge the tracks rise this many steps. */
+const RISE = 7
 
-/** Where the tracks run: from the city outwards until water, a steep hill or the border stops them. */
-export function railPath(city: Pick<City, 'x' | 'z' | 'radius'>, lines: Lines, land: Relief, line: string): RailPath | null {
+/** Where the tracks run: from the city outwards until water, a steep hill or the border stops them. bridges: names of the gaps that have one. */
+export function railPath(city: Pick<City, 'x' | 'z' | 'radius'>, lines: Lines, land: Relief, line: string, bridges: string[] = []): RailPath | null {
   const { along, n } = readLine(line)
   const off = n * (along ? V.blockShort : V.blockLong)
   const place = (s: number) => (along ? lines.at(s, off) : lines.at(off, s))
@@ -100,20 +119,49 @@ export function railPath(city: Pick<City, 'x' | 'z' | 'radius'>, lines: Lines, l
     for (const s of k ? [k * STEP, -k * STEP] : [0]) if (start === null && good(s, land.height(...place(s)))) start = s
   }
   if (start === null) return null
+  const height = (s: number) => land.height(...place(s))
+  /** Steps over the river to the next dry ground that goes on for a while, or 0. */
+  const over = (s: number, side: number) => {
+    let wet = false
+    for (let k = 1; k * STEP <= LONGEST; k++) {
+      const t = s + side * k * STEP
+      const [x, z] = place(t)
+      if (land.toCoast(x, z) < 12) return 0
+      if (height(t) < 1.4) wet = true
+      else if (wet && Array.from({ length: 8 }, (_, n) => t + side * n * STEP).every((p) => good(p + side * STEP, height(p)))) return k
+    }
+    return 0
+  }
+  const gaps: RailGap[] = []
+  const onBridge = new Set<number>()
   const ends = [-1, 1].map((side) => {
     let s = start!
-    while (Math.abs(s) < 1720 && good(s + side * STEP, land.height(...place(s)))) s += side * STEP
-    return s
+    for (;;) {
+      while (Math.abs(s) < 1720 && good(s + side * STEP, height(s))) s += side * STEP
+      const steps = Math.abs(s) < radius + 60 ? over(s, side) : 0
+      if (!steps) return s
+      const id = `${line}${side < 0 ? '<' : '>'}${gaps.length}`
+      const built = bridges.includes(id)
+      const way = Array.from({ length: steps + 1 }, (_, k) => place(s + side * k * STEP))
+      gaps.push({ id, a: way[0], b: way.at(-1)!, middle: way[steps >> 1], length: steps * STEP, built, way })
+      if (!built) return s
+      for (let k = 0; k <= steps; k++) onBridge.add(s + side * k * STEP)
+      s += side * steps * STEP
+    }
   })
   const points: [number, number][] = []
   for (let s = ends[0]; s <= ends[1]; s += STEP) points.push(place(s))
-  const raw = points.map(([x, z]) => land.height(x, z))
+  const raw = points.map(([x, z], i) => {
+    const s = ends[0] + i * STEP
+    for (let k = 0; onBridge.size && k <= RISE; k++) if (onBridge.has(s + k * STEP) || onBridge.has(s - k * STEP)) return RAIL_BRIDGE
+    return land.height(x, z)
+  })
   const heights = raw.map((_, i) => {
     let [sum, count] = [0, 0]
     for (let k = Math.max(0, i - 6); k <= Math.min(raw.length - 1, i + 6); k++) (sum += raw[k]), count++
     return sum / count
   })
-  return { line, along, n, points, heights, length: ends[1] - ends[0], leaves: ends[0] < -radius - 60 || ends[1] > radius + 60 }
+  return { line, along, n, points, heights, length: ends[1] - ends[0], leaves: ends[0] < -radius - 60 || ends[1] > radius + 60, gaps }
 }
 
 // Shapes on the ground

@@ -371,7 +371,7 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
   return { ...lines, radius, roads: [...open, ...roadsTo], blocks, order, sites, rail, crossings: useful, served, needed, shapes, rank }
 }
 
-function makeSite(placed: Placed): Site {
+export function makeSite(placed: Placed): Site {
   const kind = placed.kind as Kind
   const [w, d] = BUILDS[kind].size!
   const shape = siteShape(placed.x, placed.z, placed.turn, w, d)

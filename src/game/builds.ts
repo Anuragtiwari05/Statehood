@@ -1,5 +1,6 @@
 import { BUILD, PLACING, SCORE, SERVICE, type BuildNumbers } from './balance'
 import type { Placed } from './game'
+import { strength } from './works'
 
 export type Kind = keyof typeof BUILD
 export type Group = 'services' | 'transport' | 'bridges' | 'government'
@@ -21,25 +22,28 @@ export const BUILDS: Record<Kind, BuildInfo> = {
   police: { name: 'Police station', group: 'services', about: 'Keeps the streets safe.', size: [46, 54] },
   cleaning: { name: 'Cleaning depot', group: 'services', about: 'Trucks that keep the streets clean.', size: [66, 50] },
   factory: { name: 'Factory', group: 'services', about: 'Work for people who find none. Its goods bring money.', size: [84, 82] },
+  army: { name: 'Army base', group: 'services', about: 'Trains soldiers. Defence HQ leads them.', size: [150, 78] },
   rail: { name: 'Railway line', group: 'transport', about: 'Tracks through the city. The station needs them.' },
   station: { name: 'Railway station', group: 'transport', about: 'Two cities with a station can be joined by rail.', size: [104, 40] },
   airport: { name: 'Airport', group: 'transport', about: 'Runway, terminal and tower. Visitors bring money.', size: [560, 170] },
   port: { name: 'Port', group: 'transport', about: 'Ships and cranes. Trade brings money every day.', size: [260, 100] },
+  rail_bridge: { name: 'Railway bridge', group: 'bridges', about: 'Steel. Takes your railway line over the river.' },
   bridge_beam: { name: 'Normal bridge', group: 'bridges', about: 'Plain concrete, and the cheapest.' },
   bridge_arch: { name: 'Stone arch bridge', group: 'bridges', about: 'Old style. A few visitors come to see it.' },
   bridge_truss: { name: 'Steel bridge', group: 'bridges', about: 'A strong steel frame over the road.' },
   bridge_cable: { name: 'Cable bridge', group: 'bridges', about: 'One tall mast holds it. Many visitors.' },
   bridge_susp: { name: 'Suspension bridge', group: 'bridges', about: 'Two towers and long cables. The most visitors.' },
-  parliament: { name: 'Parliament', group: 'government', about: 'Later you bring your bills here.', size: [138, 74] },
-  office: { name: "PM's office", group: 'government', about: 'Later you read demands and news here.', size: [98, 70] },
-  bank: { name: 'Central bank', group: 'government', about: 'Later you set the interest rate here.', size: [66, 72] },
-  finance: { name: 'Finance ministry', group: 'government', about: 'Later you plan the budget here.', size: [60, 42] },
-  revenue: { name: 'Revenue office', group: 'government', about: 'Collects more tax in the capital.', size: [90, 42] },
-  court: { name: 'Supreme court', group: 'government', about: 'Later it can block an unfair bill.', size: [62, 50] },
-  defence: { name: 'Defence HQ', group: 'government', about: 'Later you lead the army from here.', size: [80, 74] },
+  parliament: { name: 'Parliament', group: 'government', about: 'Bring bills and win the vote.', size: [138, 74] },
+  office: { name: "PM's office", group: 'government', about: 'Read what people ask for, your promises and the history book.', size: [98, 70] },
+  bank: { name: 'Central bank', group: 'government', about: 'Set the interest rate, borrow or print money.', size: [66, 72] },
+  finance: { name: 'Finance ministry', group: 'government', about: 'Budget day, once a year. Repairs for the whole country.', size: [60, 42] },
+  revenue: { name: 'Revenue office', group: 'government', about: 'Set the tax and see where money comes from.', size: [90, 42] },
+  court: { name: 'Supreme court', group: 'government', about: 'Stops unfair bills.', size: [62, 50] },
+  defence: { name: 'Defence HQ', group: 'government', about: 'Your soldiers, and the tension at the borders.', size: [80, 74] },
 }
 export const KINDS = Object.keys(BUILDS) as Kind[]
 export const isKind = (kind: string): kind is Kind => kind in BUILDS
+/** A bridge for a road. The railway has its own. */
 export const isBridge = (kind: string) => kind.startsWith('bridge_')
 export const isService = (kind: string): kind is Service => kind in SERVICE.price
 export const SERVICES = Object.keys(SERVICE.price) as Service[]
@@ -48,6 +52,8 @@ export const numbers = (kind: string): BuildNumbers => (isKind(kind) ? BUILD[kin
 export interface Effects {
   upkeep: number
   income: number
+  /** Money from factory goods. */
+  goods: number
   perPerson: number
   tax: number
   jobs: number
@@ -70,23 +76,25 @@ const known = new WeakMap<Placed[], Effects>()
 export function effects(placed: Placed[]): Effects {
   let all = known.get(placed)
   if (all) return all
-  all = { upkeep: 0, income: 0, perPerson: 0, tax: 0, jobs: 0, transport: 0, safety: 0, serves: Object.fromEntries(SERVICES.map((k) => [k, serves(k, 0)])) as Record<Service, number> }
+  all = { upkeep: 0, income: 0, goods: 0, perPerson: 0, tax: 0, jobs: 0, transport: 0, safety: 0, serves: Object.fromEntries(SERVICES.map((k) => [k, serves(k, 0)])) as Record<Service, number> }
   let bridges = 0
   for (const p of placed) {
     if (isService(p.kind)) {
-      all.serves[p.kind] = serves(p.kind, sizeOf(p))
+      all.serves[p.kind] = Math.max(serves(p.kind, 0), serves(p.kind, sizeOf(p)) * strength(p.worn))
       all.upkeep += serviceUpkeep(p.kind, sizeOf(p))
-      if (p.kind === 'factory') all.income += SERVICE.serves[sizeOf(p) - 1] * SERVICE.goods
+      if (p.kind === 'factory') all.goods += SERVICE.serves[sizeOf(p) - 1] * SERVICE.goods * strength(p.worn)
       continue
     }
     const n = numbers(p.kind)
+    // Worn out buildings do only a part of their work.
+    const s = strength(p.worn)
     all.upkeep += n.upkeep
-    all.income += n.income ?? 0
-    all.perPerson += n.perPerson ?? 0
-    all.tax += n.tax ?? 0
-    all.jobs += n.jobs ?? 0
-    all.safety += n.safety ?? 0
-    if (!isBridge(p.kind) || ++bridges <= SCORE.mostBridges) all.transport += n.transport ?? 0
+    all.income += (n.income ?? 0) * s
+    all.perPerson += (n.perPerson ?? 0) * s
+    all.tax += (n.tax ?? 0) * s
+    all.jobs += (n.jobs ?? 0) * s
+    all.safety += (n.safety ?? 0) * s
+    if (!isBridge(p.kind) || ++bridges <= SCORE.mostBridges) all.transport += (n.transport ?? 0) * s
   }
   known.set(placed, all)
   return all
@@ -101,7 +109,7 @@ export function buildCost(kind: Kind, length = 0, moved = 0, narrow = false) {
 export function whyNot(kind: Kind, city: { capital: boolean; placed: Placed[] }) {
   const has = (k: string) => city.placed.some((p) => p.kind === k)
   if (BUILDS[kind].group === 'government' && !city.capital) return 'Only in the capital.'
-  if (!isBridge(kind) && has(kind)) return 'Already built here.'
-  if (kind === 'station' && !has('rail')) return 'Build a railway line first.'
+  if (!isBridge(kind) && kind !== 'rail_bridge' && has(kind)) return 'Already built here.'
+  if ((kind === 'station' || kind === 'rail_bridge') && !has('rail')) return 'Build a railway line first.'
   return ''
 }

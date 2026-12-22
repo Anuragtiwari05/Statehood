@@ -1,4 +1,5 @@
 import { makeRandom } from '../game/noise'
+import type { Raw, WorkKind } from '../game/works'
 import { INK } from './ink'
 
 type Ctx = CanvasRenderingContext2D
@@ -250,5 +251,72 @@ export function drawFlag(g: Ctx) {
   g.lineTo(0, 0)
   g.lineWidth = 0.075
   g.stroke()
+  g.restore()
+}
+
+const STONE: Record<Raw, [string, string]> = { coal: ['#4a5156', '#2f3539'], iron: ['#b5653f', '#8a4529'], oil: ['#39434a', '#20282d'] }
+const heap = (g: Ctx, x: number, y: number, s: number, [light, shade]: [string, string]) => {
+  shape(g, [[x - s, y], [x - s * 0.15, y - s * 0.8], [x + s, y]], light)
+  shape(g, [[x - s * 0.15, y - s * 0.8], [x + s, y], [x + s * 0.1, y]], shade)
+  stroke(g, [[x - s, y], [x - s * 0.15, y - s * 0.8], [x + s, y], [x - s, y]], 1.1)
+}
+
+/** A farm, mine or oil well standing on (0, 0). The width is 1. Bigger ones have more of everything. */
+export function drawWork(g: Ctx, kind: WorkKind, size: number) {
+  g.save()
+  g.lineJoin = g.lineCap = 'round'
+  g.scale(1 / 60, 1 / 60)
+  if (kind === 'farm') {
+    const colors = ['#e6c95f', '#a5bd5e', '#d2a552']
+    const fields = [[-27, 0], [-1, 0], [-19, -10], [7, -10], [-35, 10], [-9, 10]].slice(0, 2 + size)
+    fields.sort((a, b) => a[1] - b[1]).forEach(([x, y], n) => {
+      const corners = [[x, y + 9], [x + 8, y], [x + 32, y], [x + 24, y + 9]]
+      shape(g, corners, colors[n % 3])
+      for (let k = 1; k < 5; k++) stroke(g, [[x + k * 5, y + 9], [x + 8 + k * 5, y]], 0.7, 'rgba(42,58,67,0.35)')
+      stroke(g, [...corners, corners[0]], 1)
+    })
+    house(g, 16, 2, 15, 10)
+    if (size > 2) house(g, -34, -2, 12, 8)
+  } else if (kind === 'oil') {
+    const towers = [[-6, 4], [13, 6], [-22, 7], [3, 11]].slice(0, size)
+    for (const [x, y] of towers) {
+      shape(g, [[x - 7, y], [x, y - 33], [x + 7, y]], 'rgba(253,246,230,0.8)')
+      stroke(g, [[x - 7, y], [x, y - 33], [x + 7, y]], 1.7)
+      for (const t of [0.12, 0.36, 0.6]) stroke(g, [[x - 7 * (1 - t), y - 33 * t], [x + 7 * (1 - t - 0.22), y - 33 * (t + 0.22)], [x - 7 * (1 - t - 0.22), y - 33 * (t + 0.22)], [x + 7 * (1 - t), y - 33 * t]], 0.9)
+    }
+    house(g, -34, 10, 13, 7)
+  } else {
+    ;[[-20, 4, 10], [22, 7, 9], [-8, 10, 8], [10, 12, 7]].slice(0, size + 1).forEach(([x, y, s]) => heap(g, x, y, s, STONE[kind]))
+    house(g, 5, 0, 15, 9)
+    stroke(g, [[-9, 2], [-1, -28], [2, -28], [9, 0]], 2)
+    stroke(g, [[-6.4, -8], [5.6, -10]], 1.3)
+    g.beginPath()
+    g.arc(0.5, -29, 5, 0, 7)
+    g.fillStyle = INK.wall
+    g.fill()
+    g.lineWidth = 1.6
+    g.stroke()
+    stroke(g, [[-4.5, -29], [5.5, -29]], 1)
+    stroke(g, [[0.5, -34], [0.5, -24]], 1)
+  }
+  g.restore()
+}
+
+/** Coal, iron or oil in the ground, before anybody digs for it. The width is 1. */
+export function drawDeposit(g: Ctx, kind: Raw) {
+  g.save()
+  g.lineJoin = g.lineCap = 'round'
+  g.scale(1 / 30, 1 / 30)
+  if (kind === 'oil') {
+    g.beginPath()
+    g.moveTo(0, -17)
+    g.bezierCurveTo(8, -7, 9, 5, 0, 5)
+    g.bezierCurveTo(-9, 5, -8, -7, 0, -17)
+    g.fillStyle = STONE.oil[0]
+    g.fill()
+    g.lineWidth = 1.3
+    g.strokeStyle = INK.line
+    g.stroke()
+  } else for (const [x, y, s] of [[-6, 1, 7], [6, 2, 7.5], [0, 6, 7]]) heap(g, x, y, s, STONE[kind])
   g.restore()
 }

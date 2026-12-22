@@ -59,6 +59,8 @@ export interface Row {
 /** Play 20 years with five cities that are looked after in five different ways. */
 export function twentyYears(years = 20, seed = 7, managers = MANAGERS, money = 12_000) {
   let game: Game = { ...newGame(seed), money }
+  // Repairs run by themselves, so that only the care for services makes the difference.
+  game = { ...game, gov: { ...game.gov, repairs: true } }
   for (const m of managers) game = foundCity(game, { ...m.site, name: m.name })!
   const rows: Row[] = []
   const has = (c: City) => c.placed.some((p) => p.kind === 'station')

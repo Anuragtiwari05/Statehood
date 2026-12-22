@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CITY } from './balance'
-import { BUILDS, KINDS, whyNot, type Kind } from './builds'
+import { BUILDS, isBridge, KINDS, whyNot, type Kind } from './builds'
 import { cityGround } from './cityLand'
 import { overlap } from './cityLines'
 import { builtQuarters, growCity, insideShape, planCity, strip } from './cityPlan'
@@ -82,7 +82,7 @@ describe('the 3D city', () => {
     expect(plan.crossings.length).toBeGreaterThan(0)
     const best = [...plan.crossings].sort((a, b) => b.opens - a.opens)[0]
     expect(best.opens).toBeGreaterThan(0)
-    for (const kind of KINDS.filter((k) => BUILDS[k].group === 'bridges')) {
+    for (const kind of KINDS.filter(isBridge)) {
       const after = build({ city, land, plan, growth }, kind)!
       expect(wet(after.plan).length, kind).toBeGreaterThan(0)
       expect(wet(after.plan).every((r) => r.bridge === kind)).toBe(true)
@@ -193,7 +193,7 @@ describe('the 3D city', () => {
   })
 
   it('works on every place the game suggests', () => {
-    const s = suggestSite([])!
+    const s = suggestSite({ cities: [] })!
     const { plan, seed } = make(s.x, s.z, CITY.startRadius)
     expect(growCity(plan, 1200, seed).buildings.length).toBeGreaterThan(15)
   })

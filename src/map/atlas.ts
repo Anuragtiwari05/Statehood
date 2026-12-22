@@ -1,5 +1,5 @@
 import { LAND } from '../game/balance'
-import { COUNTRIES, insideAll, insideRegion, STATES } from '../game/countries'
+import { COUNTRIES, insideAll, insideRegion, STATES, type Region } from '../game/countries'
 import { coastDistance, forest, LAKE, landHeight, riverDistance, RIVERS } from '../game/land'
 import { clamp, hash, noise, smoothstep } from '../game/noise'
 import { contour, makeGrid, makeGrids, sample, toPath, type Grid } from './contour'
@@ -142,16 +142,11 @@ function placeGlyphs(coast: Grid, height: Grid): Glyph[] {
 }
 
 /** Everything on the map that never changes. Built once when the game opens. */
-export function buildAtlas(): Atlas {
-  const size = 265
-  const coast = makeGrid(size, H, coastDistance)
-  const height = makeGrid(size, H, (x, z, i) => landHeight(x, z, coast.values[i]))
-  const inside = makeGrids(COUNTRIES.length, 177, H, (x, z) => insideAll(COUNTRIES, x, z))
-
+/** Lines between states, only inside the country. */
+export function stateLines(regions: Region[]) {
   const states = new Path2D()
-  STATES.forEach((_, index) => {
-    // Lines between states, only inside the country.
-    const grid = makeGrid(121, 34, (x, z) => insideRegion(STATES, index, x, z))
+  regions.forEach((_, index) => {
+    const grid = makeGrid(121, 34, (x, z) => insideRegion(regions, index, x, z))
     for (const line of contour(grid)) {
       let open = false
       for (const [x, z] of line) {
@@ -164,6 +159,14 @@ export function buildAtlas(): Atlas {
       }
     }
   })
+  return states
+}
+
+export function buildAtlas(): Atlas {
+  const size = 265
+  const coast = makeGrid(size, H, coastDistance)
+  const height = makeGrid(size, H, (x, z, i) => landHeight(x, z, coast.values[i]))
+  const inside = makeGrids(COUNTRIES.length, 177, H, (x, z) => insideAll(COUNTRIES, x, z))
 
   const lake = new Path2D()
   for (let i = 0; i <= 40; i++) {
@@ -183,7 +186,7 @@ export function buildAtlas(): Atlas {
     waterlines: [[-1, 0.5], [-2.1, 0.32], [-3.5, 0.2], [-5.2, 0.12]].map(([level, alpha]) => ({ path: toPath(contour(coast, level)), alpha })),
     borders: toPath(inside.slice(1).flatMap((grid) => contour(grid))),
     homeBorder: toPath(homeLines),
-    states,
+    states: stateLines(STATES),
     // Rivers get wider on their way to the sea.
     rivers: RIVERS.flatMap((river) => {
       const pieces = 7

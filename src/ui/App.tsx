@@ -1,15 +1,19 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { CITY, LEVELS, TIME } from '../game/balance'
-import { COUNTRIES, regionAt, STATES } from '../game/countries'
+import { COUNTRIES, regionAt } from '../game/countries'
 import {
-  areaKm2, builtNames, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, cityUpkeep, cleanName, dateText, siteFeatures, totalIncome, totalPopulation,
+  areaKm2, builtNames, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, cityUpkeep, cleanName, dateText, siteFeatures, totalIncome, totalPopulation, type City,
 } from '../game/game'
+import { budgetDue, cityRepairs, happiness, repairCity, rulesOf, stateOfCity, statesOf, wornShare } from '../game/gov'
+import { checkWork, depositAt, farmLand, workCost, WORK_NAMES } from '../game/works'
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
-import { amount, Close, Coin, Flag, perDay, Person } from './bits'
-import { CityLife, CityServices, otherThings, ScoreParts, WeatherNote } from './LifeCards'
+import { amount, Close, Coin, Face, Flag, perDay, Person, Pillars } from './bits'
+import { Government } from './Government'
+import { CityLife, CityServices, LetterNote, otherThings, ScoreParts, WeatherNote } from './LifeCards'
 import { CityRail, LineCard, RailwayCard } from './RailCards'
 import { useGame } from './store'
+import { WorkCard } from './WorkCard'
 
 const loadCity = () => import('../world/CityView')
 const CityView = lazy(loadCity)
@@ -18,19 +22,34 @@ function TopBar() {
   const game = useGame((s) => s.game)
   const speed = useGame((s) => s.speed)
   const setSpeed = useGame((s) => s.setSpeed)
-  const planning = useGame((s) => s.draft !== null || s.line !== null || s.placing)
+  const planning = useGame((s) => s.draft !== null || s.line !== null || s.placing || s.room !== null)
   const income = totalIncome(game)
+  const happy = Math.round(happiness(game))
+  const letters = game.gov.demands.length + (budgetDue(game) ? 1 : 0)
   return (
     <header className="bar">
       <div className="stat" aria-label="Money">
         <Coin />
         <b>{amount(game.money)}</b>
-        <span className={income < 0 ? 'minus' : 'plus'}>{perDay(income)} a day</span>
+        <span className={income < 0 ? 'minus' : 'plus'}>{perDay(income)}<i> a day</i></span>
       </div>
       <div className="stat" aria-label="Population">
         <Person />
         <b>{people(totalPopulation(game))}</b>
       </div>
+      {game.cities.length > 0 && (
+        <>
+          <div className="stat" aria-label="Happiness" title="Happiness, from 0 to 100">
+            <Face happy={happy} />
+            <b>{happy}</b>
+          </div>
+          <button className="gov" aria-label={`Government${letters ? `, ${letters} waiting` : ''}`} onClick={() => useGame.getState().openRoom('all')}>
+            <Pillars />
+            <span>Government</span>
+            {letters > 0 && <em>{letters}</em>}
+          </button>
+        </>
+      )}
       <div className="clock">
         <span className="date">{planning ? 'Clock stopped' : dateText(game.day)}</span>
         <div className="speeds" role="group" aria-label="Game speed">
@@ -47,10 +66,36 @@ function TopBar() {
 
 function SpotCard() {
   const spot = useGame((s) => s.spot)!
-  const cities = useGame((s) => s.game.cities)
-  const { startDraft, suggest, clear } = useGame.getState()
-  const check = checkSite(cities, spot.x, spot.z, CITY.minRadius)
+  const game = useGame((s) => s.game)
+  const { startDraft, suggest, clear, buildWork } = useGame.getState()
+  const check = checkSite(game, spot.x, spot.z, CITY.minRadius)
   const home = regionAt(COUNTRIES, spot.x, spot.z) === 0
+  const deposit = depositAt(spot.x, spot.z)
+  const kind = deposit?.kind ?? 'farm'
+  const cost = workCost(kind)!
+  // The first thing in a country is its capital.
+  const work = game.cities.length > 0 && home && checkWork(game, kind, deposit?.x ?? spot.x, deposit?.z ?? spot.z).ok
+  const quality = farmLand(spot.x, spot.z)
+  const state = home ? regionAt(statesOf(game.gov), spot.x, spot.z) : 0
+  const workButton = work && (
+    <button className={check.ok ? '' : 'main'} disabled={cost > game.money} onClick={() => buildWork(kind)}>
+      <span className="price">
+        Build {kind === 'iron' || kind === 'oil' ? 'an' : 'a'} {WORK_NAMES[kind].toLowerCase()} for <Coin /> {amount(cost)}
+      </span>
+    </button>
+  )
+  const ground = deposit ? `There is ${kind} in the ground.` : quality > 1.1 ? 'Very good land for a farm.' : quality > 0.75 ? 'Fair land for a farm.' : 'Poor land for a farm.'
+  if (!check.ok && work) {
+    return (
+      <section className="card">
+        <Close onClick={clear} />
+        <h2>Land in {statesOf(game.gov)[state].name}</h2>
+        <p>{ground}</p>
+        <p className="hint">Too tight for a city. {check.reason}</p>
+        {workButton}
+      </section>
+    )
+  }
   if (!check.ok) {
     return (
       <section className="card">
@@ -79,14 +124,15 @@ function SpotCard() {
   return (
     <section className="card">
       <Close onClick={clear} />
-      <h2>Empty land in {f.state}</h2>
+      <h2>Empty land in {statesOf(game.gov)[state].name}</h2>
       <p>
         {f.coast ? 'Beside the sea, so a port is possible.' : 'Inland, so no port.'}
-        {f.river && ' The river runs past.'}
+        {f.river && ' The river runs past.'} {work && ground}
       </p>
       <button className="main" onClick={startDraft}>
         Build a city here
       </button>
+      {workButton}
     </section>
   )
 }
@@ -102,7 +148,7 @@ function DraftCard() {
   }, [])
 
   const cost = cityCost(draft.radius)
-  const check = checkSite(game.cities, draft.x, draft.z, draft.radius)
+  const check = checkSite(game, draft.x, draft.z, draft.radius)
   const name = cleanName(draft.name)
   const used = game.cities.some((c) => c.name.toLowerCase() === name.toLowerCase())
   const problem = !check.ok
@@ -166,7 +212,8 @@ function DraftCard() {
 }
 
 function CityCard({ id }: { id: number }) {
-  const city = useGame((s) => s.game.cities.find((c) => c.id === id))
+  const game = useGame((s) => s.game)
+  const city = game.cities.find((c) => c.id === id)
   const clear = useGame((s) => s.clear)
   const [view, setView] = useState<'city' | 'services' | 'score'>('city')
   if (!city) return null
@@ -180,7 +227,7 @@ function CityCard({ id }: { id: number }) {
       </section>
     )
   }
-  const income = cityIncome(city)
+  const income = cityIncome(city, rulesOf(game))
   const full = city.population / cityCapacity(city.radius)
   const built = builtNames(otherThings(city))
   return (
@@ -191,7 +238,7 @@ function CityCard({ id }: { id: number }) {
         {city.name}
       </h2>
       <p>
-        {city.capital ? 'Your capital, a' : 'A'} {LEVELS[cityLevel(city.population)].name.toLowerCase()} in {STATES[regionAt(STATES, city.x, city.z)].name}
+        {city.capital ? 'Your capital, a' : 'A'} {LEVELS[cityLevel(city.population)].name.toLowerCase()} in {statesOf(game.gov)[stateOfCity(game.gov, city)].name}
       </p>
       <dl>
         <div>
@@ -209,6 +256,7 @@ function CityCard({ id }: { id: number }) {
       </dl>
       <CityLife city={city} onScore={() => setView('score')} onServices={() => setView('services')} />
       {built.length > 0 && <p className="hint">Built: {built.join(', ').toLowerCase().replace(/pm's/g, "PM's").replace(/hq/g, 'HQ')}.</p>}
+      <Worn city={city} />
       <CityRail city={city} />
       {city.capital && <NextStep />}
       {income < 0 && <p className="hint">This city loses money until more people arrive.</p>}
@@ -219,6 +267,24 @@ function CityCard({ id }: { id: number }) {
         </button>
       </div>
     </section>
+  )
+}
+
+/** Old buildings work badly until somebody repairs them. */
+function Worn({ city }: { city: City }) {
+  const money = useGame((s) => s.game.money)
+  const worn = wornShare(city)
+  const cost = cityRepairs(city)
+  if (worn < 0.2 || !cost) return null
+  return (
+    <p className="fix">
+      <span>Buildings are {Math.round(worn * 100)}% worn out.</span>
+      <button disabled={cost > money} onClick={() => useGame.getState().act((g) => repairCity(g, city.id))}>
+        <span className="price">
+          Repair, <Coin /> {amount(cost)}
+        </span>
+      </button>
+    </p>
   )
 }
 
@@ -297,6 +363,7 @@ export function App() {
   const drafting = useGame((s) => s.draft !== null)
   const planning = useGame((s) => s.line !== null)
   const railway = useGame((s) => s.railway)
+  const work = useGame((s) => s.work)
   const selected = useGame((s) => s.selected)
   const away = useGame((s) => s.away)
   const none = useGame((s) => s.game.cities.length === 0)
@@ -327,7 +394,15 @@ export function App() {
     }, 200)
     const saver = setInterval(() => !document.hidden && useGame.getState().save(), 5000)
     const seen = () => (document.hidden ? s.leave() : s.comeBack())
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && useGame.getState().inside === null && useGame.getState().clear()
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const now = useGame.getState()
+      if (now.room) {
+        // Only the room closes, not the city behind it.
+        e.stopImmediatePropagation()
+        now.openRoom(null)
+      } else if (now.inside === null) now.clear()
+    }
     document.addEventListener('visibilitychange', seen)
     addEventListener('pagehide', s.leave)
     addEventListener('keydown', key)
@@ -351,7 +426,11 @@ export function App() {
       ) : (
         <>
           <TopBar />
-          <WeatherNote />
+          <div className="notes">
+            <WeatherNote />
+            <LetterNote />
+          </div>
+          <Government />
           {inside !== null && (
             <>
               {arrived && (
@@ -388,6 +467,8 @@ export function App() {
               <LineCard />
             ) : railway !== null ? (
               <RailwayCard key={railway} id={railway} />
+            ) : work !== null ? (
+              <WorkCard key={work} id={work} />
             ) : spot ? (
               <SpotCard />
             ) : selected !== null ? (

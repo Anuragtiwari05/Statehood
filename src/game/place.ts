@@ -2,9 +2,9 @@ import { CITY_VIEW as V, PLACING } from './balance'
 import { buildCost, BUILDS, isBridge, type Kind } from './builds'
 import type { Relief } from './cityLand'
 import { isHome, overlap, RAIL_HALF, railLines, railPath, readLine, siteShape, type Shape } from './cityLines'
-import { insideShape, type Growth, type Plan } from './cityPlan'
+import { insideShape, makeSite, type Growth, type Plan } from './cityPlan'
 import type { City, Placed } from './game'
-import { clamp } from './noise'
+import { clamp, hash } from './noise'
 
 /** Everything that the placing rules look at. */
 export interface Ground {
@@ -33,6 +33,10 @@ export function snap(g: Ground, kind: Kind, x: number, z: number, more: number):
     const free = plan.crossings.filter((c) => !c.built).sort((a, b) => Math.hypot(a.middle[0] - x, a.middle[1] - z) - Math.hypot(b.middle[0] - x, b.middle[1] - z))[0]
     if (!free) return null
     return { kind, x: free.middle[0], z: free.middle[1], turn: -Math.atan2(free.b[1] - free.a[1], free.b[0] - free.a[0]), line: free.id }
+  }
+  if (kind === 'rail_bridge') {
+    const gap = plan.rail?.gaps.filter((c) => !c.built).sort((a, b) => Math.hypot(a.middle[0] - x, a.middle[1] - z) - Math.hypot(b.middle[0] - x, b.middle[1] - z))[0]
+    return gap ? { kind, x: gap.middle[0], z: gap.middle[1], turn: -Math.atan2(gap.b[1] - gap.a[1], gap.b[0] - gap.a[0]), line: gap.id } : null
   }
   if (kind === 'rail') {
     const [u, v] = plan.from(x, z)
@@ -98,6 +102,16 @@ export function checkPlace(g: Ground, placed: Placed): PlaceCheck {
     if (!c || c.built) return no('A bridge stands here already.')
     const text = c.opens ? 'Opens new land across the river.' : c.main ? 'The land behind it is outside your city for now.' : 'A second way across the river.'
     return { ok: true, text: `${Math.round(c.length)} metres. ${text}`, cost: buildCost(kind, c.length, 0, !c.main), moved: 0 }
+  }
+
+  if (kind === 'rail_bridge') {
+    const gap = plan.rail?.gaps.find((c) => c.id === placed.line)
+    if (!gap || gap.built) return no('A bridge stands here already.')
+    // The tracks go on behind the bridge, so that ground must be free too.
+    const path = railPath(city, plan, land, plan.rail!.line, [...plan.rail!.gaps.filter((c) => c.built).map((c) => c.id), gap.id])
+    for (const s of plan.sites) if (s.kind !== 'station' && path?.points.some(([x, z]) => near(s.placed, BUILDS[s.kind].size!, x, z, RAIL_HALF))) return no(`${the(s.kind)} is in the way of the tracks.`, gap.length)
+    const more = path ? Math.max(0, path.length - plan.rail!.length - gap.length) : 0
+    return { ok: true, text: `${gap.length} metres. The tracks go on for ${(more / 1000).toFixed(1)} km behind it.`, cost: buildCost(kind, gap.length), moved: 0 }
   }
 
   if (kind === 'rail') {
@@ -176,7 +190,7 @@ export function settle(g: Ground, kind: Kind, x: number, z: number, more: number
   const first = snap(g, kind, x, z, more)
   if (!first) return null
   let best = { placed: first, check: checkPlace(g, first) }
-  if (best.check.ok || isBridge(kind) || kind === 'rail') return best
+  if (best.check.ok || isBridge(kind) || kind === 'rail' || kind === 'rail_bridge') return best
   for (let r = 8; r <= reach; r += 8) {
     const count = Math.max(8, Math.round(r / 3))
     for (let k = 0; k < count; k++) {
@@ -197,6 +211,10 @@ export function suggest(g: Ground, kind: Kind, x: number, z: number): { placed: 
     const best = plan.crossings.filter((c) => !c.built).sort((a, b) => b.opens - a.opens || Math.hypot(...a.middle) - Math.hypot(...b.middle))[0]
     const r = best && settle(g, kind, ...best.middle, 0, 0)
     return r ? { ...r, more: 0 } : null
+  }
+  if (kind === 'rail_bridge') {
+    const r = settle(g, kind, x, z, 0, 0)
+    return r && { ...r, more: 0 }
   }
   if (kind === 'rail') {
     const found = railLines(plan.radius)
@@ -258,4 +276,33 @@ export function suggest(g: Ground, kind: Kind, x: number, z: number): { placed: 
     if (!best || score < best.score) best = { ...r, more, score }
   }
   return best
+}
+
+/** These are loud or dirty, so they stand at the edge of the city. */
+const AT_EDGE = ['power', 'water', 'cleaning', 'factory']
+
+/** Places for services that were paid for on the map. Where nothing fits, there is no answer for that one. */
+export function findPlaces(g: Ground, kinds: Kind[]): Placed[] {
+  const found: Placed[] = []
+  const far = g.growth.buildings.map((b) => Math.hypot(b.x, b.z)).sort((a, b) => a - b)
+  const reach = Math.max(120, far[Math.floor(far.length * 0.9)] ?? 0)
+  let { plan } = g
+  kinds.forEach((kind, k) => {
+    const edge = AT_EDGE.includes(kind)
+    let best: { placed: Placed; score: number } | null = null
+    const tries = 5
+    for (let n = 0; n < tries; n++) {
+      const a = ((n + hash(k, g.city.seed)) / tries) * Math.PI * 2
+      const d = edge ? reach + 50 : reach * (0.3 + 0.3 * hash(n, k, g.city.seed))
+      const r = suggest({ ...g, plan }, kind, Math.cos(a) * d, Math.sin(a) * d)
+      if (!r?.check.ok) continue
+      const score = r.check.moved * 12 + Math.abs(Math.hypot(r.placed.x, r.placed.z) - d)
+      if (!best || score < best.score) best = { placed: r.placed, score }
+    }
+    if (!best) return
+    found.push(best.placed)
+    // The next one keeps clear of it.
+    plan = { ...plan, sites: [...plan.sites, makeSite(best.placed)] }
+  })
+  return found
 }

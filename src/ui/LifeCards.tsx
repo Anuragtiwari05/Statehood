@@ -1,6 +1,8 @@
 import { SCORE, SERVICE } from '../game/balance'
 import { biggerCost, BUILDS, isService, numbers, SERVICES, sizeOf, type Service } from '../game/builds'
+import { letterOf } from '../game/demands'
 import { gain, type City } from '../game/game'
+import { budgetDue } from '../game/gov'
 import { net, PARTS, problems, soonFull, today, type CityState, type Part } from '../game/growth'
 import { weatherAt } from '../game/weather'
 import { people } from '../map/draw'
@@ -175,6 +177,33 @@ export function CityServices({ city }: { city: City }) {
 }
 
 export const otherThings = (city: City) => ({ ...city, placed: city.placed.filter((p) => !isService(p.kind)) })
+
+/** A letter from the people, or budget day. */
+export function LetterNote() {
+  const game = useGame((s) => s.game)
+  const room = useGame((s) => s.room)
+  const { openRoom } = useGame.getState()
+  const letters = game.gov.demands
+  const due = budgetDue(game)
+  if (room || (!letters.length && !due)) return null
+  const first = letters.length ? letterOf(game, letters.at(-1)!) : null
+  return (
+    <div className="letter" role="status">
+      <p>
+        {first ? (
+          <>
+            <b>{first.who}:</b> {first.title}.{letters.length > 1 && ` ${letters.length - 1} more ${letters.length === 2 ? 'letter' : 'letters'}.`}
+          </>
+        ) : (
+          <>
+            <b>Budget day.</b> Share the money of this year.
+          </>
+        )}
+      </p>
+      <button onClick={() => openRoom(first ? 'all' : 'finance')}>{first ? 'Answer' : 'Open'}</button>
+    </div>
+  )
+}
 
 const NEWS = {
   drought: { name: 'Drought', what: 'Cities have less water.' },

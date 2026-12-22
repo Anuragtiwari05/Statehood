@@ -2,11 +2,11 @@ import * as THREE from 'three'
 import { CITY_VIEW } from '../game/balance'
 import { BUILDS, isBridge, type Kind } from '../game/builds'
 import { cityGround, wideRelief, type Relief } from '../game/cityLand'
-import { RAIL_HALF, railPath, siteShape, TRACK_OFF, type Shape } from '../game/cityLines'
+import { RAIL_BRIDGE, RAIL_HALF, railPath, siteShape, TRACK_OFF, type Shape } from '../game/cityLines'
 import { carCount, growCity, insideShape, planCity, strip, TREE_MODELS, type Building, type Growth, type Plan, type Quarter, type Tree } from '../game/cityPlan'
 import type { City, Placed } from '../game/game'
 import { clamp, hash } from '../game/noise'
-import { settle, suggest, type PlaceCheck } from '../game/place'
+import { findPlaces, settle, suggest, type PlaceCheck } from '../game/place'
 import { CameraMan, type Look } from './camera'
 import { farBuilding, farTrees } from './far'
 import { BRIDGE_HEIGHT, landMeshes, markGeometry, padGeometry, railGeometry, roadGeometry, roadHeights, roadSides, siteGeometry, siteLevel, waterMesh } from './ground'
@@ -18,7 +18,7 @@ import { freeTest, wildTrees, woods } from './scatter'
 import { flightAt, isFrame, modelsOf, piecesOf, siteTrees, type Piece } from './sites'
 import { clockTimes, shortestWay, Sky } from './sky'
 import { Traffic } from './traffic'
-import { Trains } from './trains'
+import { Trains, type Link } from './trains'
 
 export type DayTime = 'auto' | 'morning' | 'dusk' | 'night'
 export interface Label {
@@ -65,7 +65,7 @@ export interface Preview {
 
 /** Houses stay when people leave. */
 const mostPeople = (city: City) => city.peak ?? city.population
-const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z)
+const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z && p.size === b.placed[n].size && p.look === b.placed[n].look)
 
 /** The 3D city. Everything it makes is thrown away by dispose(). */
 export class CityWorld {
@@ -107,6 +107,11 @@ export class CityWorld {
   private pads!: THREE.Mesh
   private padMemory = new Map<Quarter, { position: Float32Array; pad: Float32Array }>()
   private growth: Growth | null = null
+  /** Keeps the places of new services, and gives back the city with them. */
+  onSettle: ((found: Placed[]) => City) | null = null
+  private tried = ''
+  /** Style of a parliament that is not built yet. */
+  look = ''
   private grown = { population: 0, busy: false, waiting: 0 }
   private composer: { render: (s: number) => void; setSize: (w: number, h: number) => void; dispose: () => void } | null = null
   private frame = 0
@@ -138,6 +143,8 @@ export class CityWorld {
     start: Look,
     /** Passengers in one day on all lines of this city, or 0 when no other city is joined to it. */
     private passengers = 0,
+    /** The cities that trains come from. */
+    private links: Link[] = [],
   ) {
     this.settings = QUALITY[quality]
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.settings.effects, powerPreference: 'high-performance', stencil: false })
@@ -182,7 +189,8 @@ export class CityWorld {
 
   /** Load everything the city needs at this size. */
   async load(progress: (part: number) => void) {
-    const { library, land, plan, settings, scene } = this
+    const { library, land, settings, scene } = this
+    let { plan } = this
     let [done, all] = [0, 1]
     const step = <T,>(p: Promise<T>) => {
       all++
@@ -191,7 +199,14 @@ export class CityWorld {
         return v
       })
     }
-    const first = growCity(plan, mostPeople(this.city), this.city.seed)
+    let first = growCity(plan, mostPeople(this.city), this.city.seed)
+    if (this.settle(first)) {
+      land.level(this.city)
+      plan = this.plan = planCity(this.city, land)
+      this.planned = this.city
+      this.traffic = new Traffic(land, plan, CARS)
+      first = growCity(plan, mostPeople(this.city), this.city.seed)
+    }
     await pause()
     const [grass, soil, rock, sand, asphalt, pavers, concrete, grassN, rockN, sky, trees, lamp, cars, trains] = await Promise.all([
       ...['grass', 'soil', 'rock', 'sand', 'asphalt', 'pavers', 'concrete'].map((n) => step(library.picture(n))),
@@ -202,7 +217,7 @@ export class CityWorld {
       step(library.model('street_light')),
       step(Promise.all(Array.from({ length: CARS }, (_, n) => library.model(`cars:${n}`)))),
       step(Promise.all(this.passengers ? ['loco', 'coach'].map((n) => library.model(n)) : [])),
-      ...[...new Set([...first.buildings.map((b) => b.model), ...this.city.placed.flatMap((p) => modelsOf(p.kind as Kind))])].map((n) => step(library.model(n))),
+      ...[...new Set([...first.buildings.map((b) => b.model), ...this.city.placed.flatMap(modelsOf)])].map((n) => step(library.model(n))),
     ] as [Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<THREE.Texture>, Promise<Awaited<ReturnType<typeof Sky.load>>>, Promise<Model[]>, Promise<Model>, Promise<Model[]>, Promise<Model[]>])
     if (this.stopped) return
 
@@ -412,7 +427,7 @@ export class CityWorld {
     if (!old || old.roads.size !== growth.roads.size) {
       const crossings = this.levelCrossings(growth)
       const station = this.city.placed.find((p) => p.kind === 'station')
-      this.trains = this.passengers && plan.rail && station ? new Trains(plan.rail, station, plan.radius, this.passengers, crossings) : null
+      this.trains = this.passengers && plan.rail && station ? new Trains(plan.rail, station, plan.radius, this.passengers, crossings, this.links) : null
       this.roads.geometry.dispose()
       this.roads.geometry = roadGeometry(land, plan, growth.roads)
       this.rail.geometry.dispose()
@@ -467,7 +482,7 @@ export class CityWorld {
     const { land, plan, city } = this
     const old = new Set(this.pieces.map((p) => `${p.model} ${p.x}`))
     const now = performance.now()
-    this.pieces = city.placed.flatMap((p) => piecesOf(p, land, plan.crossings.find((c) => c.built && c.id === p.line)).map((piece) => this.standing(piece, rise && !old.has(`${piece.model} ${piece.x}`) ? now : 0)))
+    this.pieces = city.placed.flatMap((p) => piecesOf(p, land, plan.crossings.find((c) => c.built && c.id === p.line), plan.rail?.gaps.find((c) => c.id === p.line)).map((piece) => this.standing(piece, rise && !old.has(`${piece.model} ${piece.x}`) ? now : 0)))
     this.sites.geometry.dispose()
     this.sites.geometry = siteGeometry(land, plan.sites)
     this.sites.visible = plan.sites.length > 0
@@ -516,6 +531,18 @@ export class CityWorld {
     this.lampDots.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(place, 3))
   }
 
+  /** Finds places for services that were paid for on the map. True when the city has changed. */
+  private settle(growth: Growth) {
+    const waiting = this.city.placed.filter((p) => p.waiting).map((p) => p.kind as Kind)
+    const what = `${waiting.join()} ${this.city.radius}`
+    if (!waiting.length || !this.onSettle || what === this.tried) return false
+    this.tried = what
+    const found = findPlaces({ city: this.city, land: this.land, plan: this.plan, growth }, waiting)
+    if (!found.length) return false
+    this.city = this.onSettle(found)
+    return true
+  }
+
   /** The city got more people, more land, or something new from the player. */
   async update(city: City) {
     this.city = city
@@ -524,10 +551,12 @@ export class CityWorld {
     const again = city !== planned && !sameThings(city, planned)
     const enough = Math.abs(mostPeople(city) / Math.max(1, this.grown.population) - 1) > 0.004 && now > this.grown.waiting
     if (this.grown.busy || !this.growth || (!again && !enough)) return
+    // The change comes back here with a place for each of them.
+    if (this.settle(this.growth)) return
     this.grown.busy = true
     this.grown.waiting = now + 2500
     try {
-      if (again) await Promise.all(city.placed.flatMap((p) => modelsOf(p.kind as Kind)).map((n) => this.library.model(n)))
+      if (again) await Promise.all(city.placed.flatMap(modelsOf).map((n) => this.library.model(n)))
       if (this.stopped) return
       const land = city.radius !== planned.radius
       const things = again && city.placed !== planned.placed
@@ -578,7 +607,7 @@ export class CityWorld {
   /** Show a preview at a good place. */
   async startPlacing(kind: Kind) {
     this.stopPlacing()
-    await Promise.all(modelsOf(kind).map((n) => this.library.model(n)))
+    await Promise.all(modelsOf({ kind, look: this.look }).map((n) => this.library.model(n)))
     if (this.stopped || !this.growth) return
     const { x, z } = this.man.now
     const found = suggest(this.ground, kind, x, z)
@@ -642,7 +671,9 @@ export class CityWorld {
     const color = check.ok ? '#3fe06a' : '#ff4632'
     const shapes: Shape[] = []
     const crossing = plan.crossings.find((c) => c.id === placed.line)
-    if (kind === 'rail') {
+    const gap = kind === 'rail_bridge' ? plan.rail?.gaps.find((c) => c.id === placed.line) : undefined
+    if (gap) shapes.push(strip(gap.a, gap.b, RAIL_HALF - 5))
+    else if (kind === 'rail') {
       const path = railPath(this.city, plan, land, placed.line!)
       if (path) shapes.push(ribbon(path.points, RAIL_HALF - 3))
     } else if (crossing) shapes.push(strip(crossing.a, crossing.b, crossing.roads[0].half))
@@ -654,12 +685,12 @@ export class CityWorld {
       this.scene.add(m)
       return m
     }
-    const marks = paint(shapes, color, crossing ? BRIDGE_HEIGHT : 0.6)
+    const marks = paint(shapes, color, crossing ? BRIDGE_HEIGHT : gap ? RAIL_BRIDGE + 0.4 : 0.6)
     // Other places where this bridge could stand.
-    const free = isBridge(kind) ? plan.crossings.filter((c) => !c.built && c !== crossing).map((c) => strip(c.a, c.b, c.roads[0].half)) : []
+    const free = isBridge(kind) ? plan.crossings.filter((c) => !c.built && c !== crossing).map((c) => strip(c.a, c.b, c.roads[0].half)) : gap ? plan.rail!.gaps.filter((c) => !c.built && c !== gap).map((c) => strip(c.a, c.b, RAIL_HALF - 5)) : []
     const others = free.length ? paint(free, '#ffe9a8', BRIDGE_HEIGHT) : null
 
-    const pieces = piecesOf(placed, land, crossing)
+    const pieces = piecesOf({ ...placed, look: this.look }, land, crossing, gap)
     const same = old?.kind === kind && old.models.userData.pieces === pieces.length
     const models = same ? old.models : this.ghosts(pieces)
     models.children.forEach((mesh) => {
@@ -747,9 +778,11 @@ export class CityWorld {
   private touches(p: Placed, from: THREE.Vector3, way: THREE.Vector3) {
     const kind = p.kind as Kind
     const crossing = this.plan.crossings.find((c) => c.id === p.line)
-    const shape = crossing ? strip(crossing.a, crossing.b, crossing.roads[0].half + 3) : siteOutline(p, BUILDS[kind].size!)
-    const height = Math.max(6, ...piecesOf(p, this.land, crossing).map((q) => (q.model === 'ship' || q.model === 'plane' ? 6 : this.library.get(q.model)!.size.y * q.stretch[1] * 0.8)))
-    const base = crossing ? BRIDGE_HEIGHT - 6 : siteLevel(p, this.land)
+    const gap = kind === 'rail_bridge' ? this.plan.rail?.gaps.find((c) => c.id === p.line) : undefined
+    if (kind === 'rail_bridge' && !gap) return false
+    const shape = gap ? strip(gap.a, gap.b, RAIL_HALF - 6) : crossing ? strip(crossing.a, crossing.b, crossing.roads[0].half + 3) : siteOutline(p, BUILDS[kind].size!)
+    const height = Math.max(6, ...piecesOf(p, this.land, crossing, gap).map((q) => (q.model === 'ship' || q.model === 'plane' ? 6 : this.library.get(q.model)!.size.y * q.stretch[1] * 0.8)))
+    const base = crossing || gap ? BRIDGE_HEIGHT - 6 : siteLevel(p, this.land)
     for (let t = 5; t < 4000; t += 2.5) {
       const [x, y, z] = [from.x + way.x * t, from.y + way.y * t, from.z + way.z * t]
       if (y < base - 1) return false
@@ -890,7 +923,7 @@ export class CityWorld {
       this.trainKit[trains.kinds[n]][d < this.settings.near * 0.75 ? 0 : 1].forEach((c) => c.add(m, k))
       for (let i = 0; i < 16; i++) shade[i] = m[k + i] * (i < 4 ? 1.7 : i > 7 && i < 12 ? 4.2 : 1)
       this.carShade.add(shade, 0)
-      if (!dark || trains.kinds[n]) continue
+      if (!dark || !trains.leads[n]) continue
       // The light of the engine on the track ahead.
       for (let i = 0; i < 16; i++) shade[i] = i < 4 ? m[k + i] * 15 : i > 7 && i < 12 ? m[k + i] * 60 : m[k + i] + (i > 11 && i < 15 ? m[k + i - 4] * 34 : 0)
       shade[13] += 0.35
@@ -982,14 +1015,15 @@ export class CityWorld {
     const v = new THREE.Vector3()
     const { width, height } = this.size
     const eye = this.man.camera.position
-    const labels = this.names().slice(0, TAGS).map(({ text, x, y, z, far }) => {
+    const signs = (this.trains?.signs ?? []).map((s) => ({ ...s, far: 1500 }))
+    const labels = [...signs, ...this.names()].slice(0, TAGS).map(({ text, x, y, z, far }) => {
       v.set(x, y, z).project(this.man.camera)
       const d = Math.hypot(eye.x - x, eye.z - z)
-      return { text, x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, d, shown: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 0.95 && d < far }
+      return { text, sign: signs.some((s) => s.text === text), x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, d, shown: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 0.95 && d < far }
     })
     // The nearest names first. Two never cover each other, and small screens show only a few.
     const used: Label[] = []
-    for (const l of [...labels].sort((a, b) => a.d - b.d)) {
+    for (const l of [...labels].sort((a, b) => Number(b.sign) - Number(a.sign) || a.d - b.d)) {
       if (!l.shown) continue
       l.shown = used.length < (width < 720 ? 5 : TAGS) && !used.some((p) => Math.abs(p.x - l.x) < 100 && Math.abs(p.y - l.y) < 28)
       if (l.shown) used.push(l)
@@ -1005,6 +1039,7 @@ export class CityWorld {
       return { text: BUILDS[s.kind].name, x: s.placed.x, y: siteLevel(s.placed, this.land) + Math.min(tall, 45) + 5, z: s.placed.z, far: s.kind === 'airport' || s.kind === 'port' ? 2600 : 1300 }
     })
     for (const c of this.plan.crossings) if (c.built) list.push({ text: BUILDS[c.built].name, x: c.middle[0], y: BRIDGE_HEIGHT + 20, z: c.middle[1], far: 700 })
+    for (const c of this.plan.rail?.gaps ?? []) if (c.built) list.push({ text: BUILDS.rail_bridge.name, x: c.middle[0], y: RAIL_BRIDGE + 14, z: c.middle[1], far: 700 })
     this.nameList = { for: this.plan, list }
     return list
   }
@@ -1057,6 +1092,7 @@ export class CityWorld {
 const NOWHERE: Partial<Record<Kind, string>> = {
   port: 'A port needs the sea. This city has no coast.',
   station: 'Build a railway line first.',
+  rail_bridge: 'Your railway line does not meet the river, or it has its bridge already.',
 }
 
 /** The ground of a building as a strip from its back to its front. */

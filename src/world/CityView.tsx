@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { CITY, CITY_VIEW, LEVELS } from '../game/balance'
 import { isBridge, type Kind } from '../game/builds'
 import { checkExpand, cityCapacity, cityIncome, cityLevel, expandCost, type Placed } from '../game/game'
-import { cityPassengers } from '../game/railway'
+import { landPrice, rulesOf } from '../game/gov'
+import { cityLinks, cityPassengers } from '../game/railway'
 import { mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
 import { Coin, Flag, amount, perDay } from '../ui/bits'
@@ -56,9 +57,14 @@ export default function CityView({ id }: { id: number }) {
       const city = useGame.getState().game.cities.find((c) => c.id === id)!
       const wide = el.clientWidth >= el.clientHeight
       const high = above(el.clientHeight, wide ? 40 : 50)
-      w = world.current = new CityWorld(el, canvas, city, quality, kept.current?.look ?? high, cityPassengers(useGame.getState().game, id))
+      w = world.current = new CityWorld(el, canvas, city, quality, kept.current?.look ?? high, cityPassengers(useGame.getState().game, id), cityLinks(useGame.getState().game, id))
       if (kept.current) w.time = kept.current.time
       w.dayTime = dayTime
+      w.look = useGame.getState().game.gov.style
+      w.onSettle = (found) => {
+        useGame.getState().settle(id, found)
+        return useGame.getState().game.cities.find((c) => c.id === id)!
+      }
       if (import.meta.env.MODE !== 'production') Object.assign(window, { cityWorld: w })
       await w.load((p) => !gone && setPart(p))
       if (gone) return
@@ -97,7 +103,10 @@ export default function CityView({ id }: { id: number }) {
     }, 30)
     const off = useGame.subscribe((s) => {
       const city = s.game.cities.find((c) => c.id === id)
-      if (city) w?.update(city)
+      if (city && w) {
+        w.look = s.game.gov.style
+        w.update(city)
+      }
     })
     return () => {
       gone = true
@@ -142,7 +151,7 @@ export default function CityView({ id }: { id: number }) {
   }
   const build = () => {
     if (!preview?.placed || !preview.check.ok || !useGame.getState().place(id, preview.placed, preview.check.cost)) return
-    const again = isBridge(preview.kind)
+    const again = isBridge(preview.kind) || preview.kind === 'rail_bridge'
     cancel(again)
   }
   // Escape goes back one step at a time.
@@ -240,7 +249,13 @@ export default function CityView({ id }: { id: number }) {
           {placing ? (
             <PlacingCard kind={placing} preview={preview} onTurn={(step) => world.current?.turnPlacing(step)} onCancel={() => cancel(true)} onBuild={build} />
           ) : menu ? (
-            <BuildMenu id={id} onPick={begin} onClose={() => setMenu(false)} />
+            <BuildMenu
+              id={id}
+              onShow={(placed) => {
+                setMenu(false)
+                setChosen(placed)
+              }}
+              onPick={begin} onClose={() => setMenu(false)} />
           ) : chosen ? (
             <BuiltCard id={id} placed={chosen} onClose={() => setChosen(null)} />
           ) : (
@@ -255,12 +270,12 @@ export default function CityView({ id }: { id: number }) {
 function CityPanel({ id, onBuild }: { id: number; onBuild: () => void }) {
   const city = useGame((s) => s.game.cities.find((c) => c.id === id))
   const money = useGame((s) => s.game.money)
-  const cities = useGame((s) => s.game.cities)
+  const game = useGame((s) => s.game)
   if (!city) return null
-  const income = cityIncome(city)
+  const income = cityIncome(city, rulesOf(game))
   const full = city.population / cityCapacity(city.radius)
-  const cost = expandCost(city)
-  const check = checkExpand(cities, id)
+  const cost = expandCost(city, landPrice(game))
+  const check = checkExpand(game, id)
   const problem = cost === null || !check.ok ? (check.ok ? '' : check.reason) : cost > money ? `You need ${amount(cost - money)} more money.` : ''
   return (
     <section className="card inside">

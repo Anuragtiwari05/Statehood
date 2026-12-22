@@ -16,6 +16,20 @@ export const Person = () => (
     <path d="M2.8 18c0-4.2 3-6.8 7.2-6.8s7.2 2.6 7.2 6.8z" />
   </svg>
 )
+/** A face that smiles or not. */
+export const Face = ({ happy }: { happy: number }) => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+    <circle cx="10" cy="10" r="8" fill={happy >= 60 ? '#9fdc9a' : happy >= 35 ? '#f0d06a' : '#ff9d86'} stroke="#2a3a43" strokeWidth="1.4" />
+    <circle cx="7.2" cy="8" r="1.15" fill="#2a3a43" />
+    <circle cx="12.8" cy="8" r="1.15" fill="#2a3a43" />
+    <path d={happy >= 60 ? 'M6 11.6c1.8 3 6.2 3 8 0' : happy >= 35 ? 'M6.4 12.8h7.2' : 'M6 14.2c1.8-3 6.2-3 8 0'} fill="none" stroke="#2a3a43" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+)
+export const Pillars = () => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
+    <path d="M10 2l8 4.4v1.4H2V6.4zM3.6 9h2.2v6H3.6zM8.9 9h2.2v6H8.9zM14.2 9h2.2v6h-2.2zM2 16h16v2H2z" />
+  </svg>
+)
 export const Flag = () => (
   <svg className="flag" viewBox="0 0 30 22" aria-hidden="true">
     <path d="M1 1h28v20H1z" fill="#1f7f86" />

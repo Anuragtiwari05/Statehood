@@ -21,9 +21,10 @@
   const t = Object.fromEntries(await Promise.all(['grass', 'pavers', 'concrete', 'asphalt', 'rock'].map(async (n) => [n, await library.picture(n)])))
   const land = { height: () => 3 }
   // How each picture looks at its thing: from the side, from above, how near, and what is in the middle.
-  const LOOK = { rail: [0.62, 0.42, 44], station: [2.5, 0.36, 118], airport: [0.45, 0.42, 430, 20, 20], port: [2.65, 0.3, 235, -20, -10], bridge_beam: [0.45, 0.2, 120], bridge_arch: [0.45, 0.2, 120], bridge_truss: [0.45, 0.24, 125], bridge_cable: [0.5, 0.16, 190], bridge_susp: [0.5, 0.16, 190] }
+  const LOOK = { rail: [0.62, 0.42, 44], station: [2.5, 0.36, 118], airport: [0.45, 0.42, 430, 20, 20], port: [2.65, 0.3, 235, -20, -10], rail_bridge: [0.4, 0.2, 150], bridge_beam: [0.45, 0.2, 120], bridge_arch: [0.45, 0.2, 120], bridge_truss: [0.45, 0.24, 125], bridge_cable: [0.5, 0.16, 190], bridge_susp: [0.5, 0.16, 190] }
   window.pictures = {}
-  for (const kind of KINDS) {
+  for (const file of [...KINDS, 'parliament-british']) {
+    const [kind, look] = file.split('-')
     const scene = new THREE.Scene()
     scene.background = new THREE.Color('#bcd9e2')
     scene.add(new THREE.HemisphereLight('#dcecff', '#77806a', 2.3))
@@ -40,8 +41,10 @@
       m.receiveShadow = true
       scene.add(m)
     }
-    const placed = { kind, x: 0, z: 0, turn: 0 }
-    const bridge = isBridge(kind)
+    const placed = { kind, x: 0, z: 0, turn: 0, look }
+    const bridge = isBridge(kind) || kind === 'rail_bridge'
+    const way = Array.from({ length: 21 }, (_, n) => [n * 8 - 80, 0])
+    const gap = { a: way[0], b: way[20], middle: [0, 0], length: 160, built: true, way }
     const crossing = { a: [-85, 0], b: [85, 0], banks: [0.13, 0.87], main: true, roads: [{ half: 8.5 }] }
     if (bridge) {
       flat('#3f7f8c', 0, 126, 4000, 0)
@@ -54,7 +57,11 @@
       const road = new THREE.Mesh(new THREE.BoxGeometry(170, 0.2, 15), new THREE.MeshStandardMaterial({ color: '#4b4d50' }))
       road.position.y = 5
       road.receiveShadow = true
-      scene.add(road)
+      if (kind === 'rail_bridge') {
+        const points = Array.from({ length: 60 }, (_, n) => [n * 10 - 300, 0])
+        const m = new THREE.Mesh(railGeometry({ points, heights: points.map(() => 5.6) }, []), railMaterial(t, 4))
+        scene.add(m)
+      } else scene.add(road)
     } else if (kind === 'port') {
       flat('#3f7f8c', 0, 4000, 2000, -1000)
       flat('#7d9a55', 3, 4000, 2000, 1020)
@@ -70,8 +77,8 @@
       m.receiveShadow = true
       scene.add(m)
     }
-    await Promise.all(modelsOf(kind).map((n) => library.model(n).catch(() => {})))
-    for (const p of kind === 'rail' ? [] : piecesOf(placed, land, crossing)) {
+    await Promise.all(modelsOf(placed).map((n) => library.model(n).catch(() => {})))
+    for (const p of kind === 'rail' ? [] : piecesOf(placed, land, crossing, gap)) {
       const model = library.get(p.model)
       for (const part of model.lods[0]) {
         const m = new THREE.Mesh(part.geometry, isFrame(p.model) ? frameMaterial(part.map, part.map ? Math.min(1.6, model.gain) : 1) : buildingMaterial(part.map, model.gain, part.holes))
@@ -83,16 +90,16 @@
       }
     }
     const [w, d] = BUILDS[kind].size ?? [100, 40]
-    const [turn, tilt, far, x = 0, z = 0] = LOOK[kind] ?? [0.5, 0.36, Math.hypot(w, d) * 1.42]
+    const [turn, tilt, far, x = 0, z = 0] = LOOK[kind] ?? [0.5, 0.36, Math.hypot(w, d) * (BUILDS[kind].group === 'services' ? 1.12 : 1.42)]
     const camera = new THREE.PerspectiveCamera(34, W / H, 1, 6000)
     const y = 3 + (LOOK[kind] ? 6 : 12)
     camera.position.set(x + Math.sin(turn) * Math.cos(tilt) * far, y + Math.sin(tilt) * far, z + Math.cos(turn) * Math.cos(tilt) * far)
     camera.lookAt(x, y, z)
     renderer.render(scene, camera)
-    pictures[kind] = renderer.domElement.toDataURL('image/webp', 0.82)
+    pictures[file] = renderer.domElement.toDataURL('image/webp', 0.82)
     const img = new Image()
-    img.src = pictures[kind]
-    img.title = kind
+    img.src = pictures[file]
+    img.title = file
     document.querySelector('#all').append(img)
   }
   document.title = 'done'

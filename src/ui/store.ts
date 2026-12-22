@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { CITY, TIME } from '../game/balance'
-import { advance, expandCity, foundCity, makeBigger, newGame, orderService, passTimeAway, placeBuilding, removeBuilding, suggestSite, type AwayReport, type Game, type Placed } from '../game/game'
-import { bestRoute, buildRailway, closeRailway, drawnRoute, whyNoLine } from '../game/railway'
+import { advance, expandCity, foundCity, makeBigger, newGame, orderService, passTimeAway, placeBuilding, removeBuilding, settleWaiting, suggestSite, type AwayReport, type Game, type Placed } from '../game/game'
+import { bestRoute, buildRailway, closeRailway, drawnRoute, shorterLines, whyNoLine } from '../game/railway'
+import { listen } from '../game/demands'
+import { buildWork, type WorkKind } from '../game/works'
 import { deleteSave, readSave, writeSave } from '../game/save'
 
 export interface Draft {
@@ -24,6 +26,9 @@ export interface LineDraft {
   text: string
 }
 
+/** Where the player is inside the government. */
+export type Room = 'all' | 'parliament' | 'office' | 'bank' | 'finance' | 'revenue' | 'court' | 'defence'
+
 interface State {
   ready: boolean
   game: Game
@@ -37,6 +42,10 @@ interface State {
   line: LineDraft | null
   /** The railway the player tapped. */
   railway: number | null
+  /** The farm or mine the player tapped. */
+  work: number | null
+  /** The government room that is open. The clock stops meanwhile. */
+  room: Room | null
   /** The city that is open in 3D. */
   inside: number | null
   /** The player looks for a place for a building. The clock stops meanwhile. */
@@ -72,6 +81,13 @@ interface State {
   order: (id: number, kind: string) => void
   enlarge: (id: number, kind: string) => void
   restart: () => void
+  tapWork: (id: number) => void
+  buildWork: (kind: WorkKind) => void
+  openRoom: (room: Room | null) => void
+  /** Do something with the rules, and keep it. False when the rules say no. */
+  act: (rule: (game: Game) => Game | null) => boolean
+  /** Give new services their place in the 3D city. */
+  settle: (id: number, found: Placed[]) => void
   startLine: (from: number) => void
   /** Choose the city at the other end. The game finds the best way, or uses the drawn one. */
   joinLine: (to: number, drawn?: [number, number][]) => void
@@ -110,6 +126,8 @@ export const useGame = create<State>((set, get) => {
     selected: null,
     line: null,
     railway: null,
+    work: null,
+    room: null,
     inside: null,
     placing: false,
     away: null,
@@ -127,9 +145,11 @@ export const useGame = create<State>((set, get) => {
     },
     save,
     tick: (seconds) => {
-      const { ready, speed, draft, line, placing, away: report, game } = get()
-      if (!ready || !speed || draft || line || placing || report) return
-      set({ game: advance(game, (seconds * speed) / TIME.secondsPerDay) })
+      const { ready, speed, draft, line, placing, room, away: report, game } = get()
+      if (!ready || !speed || draft || line || placing || room || report) return
+      const next = advance(game, (seconds * speed) / TIME.secondsPerDay)
+      // Letters come once a day, and only while somebody plays.
+      set({ game: Math.floor(next.day) === Math.floor(game.day) ? next : listen(next) })
     },
     leave: () => {
       leftAt = Date.now()
@@ -140,18 +160,35 @@ export const useGame = create<State>((set, get) => {
       leftAt = 0
     },
     setSpeed: (speed) => set({ speed }),
-    tapLand: (x, z) => set({ spot: { x, z }, selected: null, railway: null }),
+    tapLand: (x, z) => set({ spot: { x, z }, selected: null, railway: null, work: null }),
+    tapWork: (id) => set({ work: id, spot: null, selected: null, railway: null }),
+    buildWork: (kind) => {
+      const { spot, game } = get()
+      if (spot && get().act((g) => buildWork(g, kind, spot.x, spot.z))) set({ spot: null, work: game.nextId })
+    },
+    openRoom: (room) => set({ room }),
+    act: (rule) => {
+      const next = rule(get().game)
+      if (!next) return false
+      set({ game: next })
+      save()
+      return true
+    },
+    settle: (id, found) => {
+      set({ game: settleWaiting(get().game, id, found) })
+      save()
+    },
     tapCity: (id) => {
       if (get().line) get().joinLine(id)
-      else set({ selected: id, spot: null, railway: null })
+      else set({ selected: id, spot: null, railway: null, work: null })
     },
-    clear: () => set({ spot: null, selected: null, draft: null, line: null, railway: null, away: null }),
+    clear: () => set({ work: null, spot: null, selected: null, draft: null, line: null, railway: null, away: null }),
     startDraft: () => {
       const { spot } = get()
       if (spot) set({ draft: { ...spot, radius: CITY.startRadius, name: '' }, spot: null, selected: null })
     },
     suggest: () => {
-      const site = suggestSite(get().game.cities)
+      const site = suggestSite(get().game)
       if (site) set({ spot: { x: site.x, z: site.z } })
       get().startDraft()
     },
@@ -170,7 +207,7 @@ export const useGame = create<State>((set, get) => {
       set({ game: next, draft: null, selected: id, born: new Map(born).set(id, performance.now()) })
       save()
     },
-    enter: (id) => set({ inside: id, selected: id, spot: null, draft: null, line: null, railway: null }),
+    enter: (id) => set({ work: null, inside: id, selected: id, spot: null, draft: null, line: null, railway: null }),
     goOut: () => {
       set({ inside: null, placing: false })
       save()
@@ -183,8 +220,9 @@ export const useGame = create<State>((set, get) => {
     },
     setPlacing: (placing) => set({ placing }),
     place: (id, placed, cost) => {
-      const next = placeBuilding(get().game, id, placed, cost)
+      let next = placeBuilding(get().game, id, placed, cost)
       if (!next) return false
+      if (placed.kind === 'rail_bridge') next = shorterLines(next, id)
       set({ game: next, placing: false })
       save()
       return true
@@ -209,7 +247,7 @@ export const useGame = create<State>((set, get) => {
     },
     restart: () => {
       deleteSave().catch(() => {})
-      set({ game: fresh(), speed: 1, spot: null, draft: null, selected: null, line: null, railway: null, inside: null, placing: false, away: null, born: new Map() })
+      set({ game: fresh(), speed: 1, spot: null, draft: null, selected: null, line: null, railway: null, work: null, room: null, inside: null, placing: false, away: null, born: new Map() })
     },
     startLine: (from) => set({ line: { from, to: null, points: null, byHand: false, trace: null, text: '' }, selected: null, spot: null, railway: null }),
     joinLine: (to, drawn) => {
@@ -232,7 +270,7 @@ export const useGame = create<State>((set, get) => {
       set({ game: next, line: null, railway: next.railways.at(-1)!.id })
       save()
     },
-    tapRailway: (id) => set({ railway: id, selected: null, spot: null }),
+    tapRailway: (id) => set({ railway: id, selected: null, spot: null, work: null }),
     closeLine: (id) => {
       const next = closeRailway(get().game, id)
       if (!next) return

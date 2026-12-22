@@ -199,7 +199,7 @@ export function padGeometry(land: Relief, plan: Plan, ground: Growth['ground'], 
 /** Height of the flat ground under something the player built. */
 export const siteLevel = (p: Placed, land: Relief) => (p.kind === 'port' ? PORT_HEIGHT : land.height(p.x, p.z)) + 0.24
 
-const GROUND = { airport: 0, port: 1, station: 2, parliament: 4, office: 4, court: 4 } as Partial<Record<Kind, number>>
+const GROUND = { airport: 0, port: 1, station: 2, parliament: 4, office: 4, court: 4, hospital: 4, school: 4 } as Partial<Record<Kind, number>>
 
 /** The ground of everything the player built: paving, runway, quay or lawn, with walls down into the earth or water. */
 export function siteGeometry(land: Relief, sites: Site[]) {

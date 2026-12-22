@@ -86,7 +86,7 @@ export class Relief {
     this.taken = new Uint8Array(this.heights.length)
     const line = placed.find((p) => p.kind === 'rail')?.line
     if (line) {
-      this.rail = railPath(city, cityLines(city), this, line)
+      this.rail = railPath(city, cityLines(city), this, line, placed.flatMap((p) => (p.kind === 'rail_bridge' && p.line ? [p.line] : [])))
       if (this.rail) this.flattenLine(this.rail.points, this.rail.heights)
     }
     for (const p of placed) {

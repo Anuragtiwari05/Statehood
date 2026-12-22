@@ -66,12 +66,12 @@ describe('land', () => {
 
 describe('choosing a site', () => {
   const reason = (x: number, z: number, radius = 1) => {
-    const check = checkSite([], x, z, radius)
+    const check = checkSite({ cities: [] }, x, z, radius)
     return check.ok ? '' : check.reason
   }
 
   it('allows open land in the player country', () => {
-    expect(checkSite([], site.x, site.z, site.radius).ok).toBe(true)
+    expect(checkSite({ cities: [] }, site.x, site.z, site.radius).ok).toBe(true)
   })
 
   it('refuses sea, neighbours, mountains, rivers and borders, and says why', () => {
@@ -87,7 +87,7 @@ describe('choosing a site', () => {
   it('can suggest places until the country has several cities', () => {
     let game = { ...newGame(), money: 1e6 }
     for (let i = 0; i < 8; i++) {
-      const s = suggestSite(game.cities)!
+      const s = suggestSite(game)!
       game = foundCity(game, { ...s, radius: CITY.startRadius, name: `City ${i}` })!
       expect(game).not.toBeNull()
     }
@@ -96,7 +96,7 @@ describe('choosing a site', () => {
 
   it('refuses a site on top of another city', () => {
     const game = withCity()
-    const check = checkSite(game.cities, site.x + 2, site.z, 1)
+    const check = checkSite(game, site.x + 2, site.z, 1)
     expect(check).toEqual({ ok: false, reason: 'Too close to Aldern.' })
   })
 
@@ -107,7 +107,7 @@ describe('choosing a site', () => {
       for (let z = -20; z <= 26; z += 1.5) {
         if (regionAt(COUNTRIES, x, z) !== 0 || coastDistance(x, z) < 0) continue
         all++
-        if (checkSite([], x, z, CITY.minRadius).ok) good++
+        if (checkSite({ cities: [] }, x, z, CITY.minRadius).ok) good++
       }
     }
     expect(good / all).toBeGreaterThan(0.55)
@@ -117,7 +117,7 @@ describe('choosing a site', () => {
     let coastal = 0
     for (let x = 10; x <= 26; x += 0.7) {
       for (let z = 4; z <= 34; z += 0.7) {
-        if (checkSite([], x, z, 1.5).ok && siteFeatures(x, z, 1.5).coast) coastal++
+        if (checkSite({ cities: [] }, x, z, 1.5).ok && siteFeatures(x, z, 1.5).coast) coastal++
       }
     }
     expect(coastal).toBeGreaterThan(5)

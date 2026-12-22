@@ -2,13 +2,17 @@
 
 A country-building strategy game for the browser, on phone and laptop. The full design is in [PLAN.md](PLAN.md).
 
-**Now at stage 1, step 4: railways between cities.** On the drawn map you choose land, name a city and press **Enter**. Inside, roads, houses, offices, towers, parks and traffic grow by themselves with the population. You can look around, change the time of day, and buy more land when a city is full.
+**Now done: map, cities, railways, buildings, government and people's demands (sections 1 to 8 of the plan).** On the drawn map you choose land, name a city and press **Enter**. Inside, roads, houses, offices, towers, parks and traffic grow by themselves with the population. You can look around, change the time of day, and buy more land when a city is full.
 
-Press **Build** in a city to place a railway line, station, airport, port or bridge, and in the capital also parliament, central bank and five other government buildings. The preview is green where it may stand and red where it may not. Tap a finished building to see what it does or to remove it.
+Press **Build** in a city to place a power station, waterworks, hospital, school, army base, railway line, station, airport, port or bridge, and in the capital also parliament, central bank and five other government buildings. The preview is green where it may stand and red where it may not. Tap a finished building to see what it does or to remove it.
 
-Two cities that both have a station can be joined by rail. Tap a city on the map, press **Join by rail** and choose the other city, or drag from one city to the other to draw the line yourself. The card shows the price, the passengers and the money per day. Trains arrive, stop and leave inside the cities. On the map a railway is only a line.
+Two cities that both have a station can be joined by rail. Tap a city on the map, press **Join by rail** and choose the other city, or drag from one city to the other to draw the line yourself. The card shows the price, the passengers and the money per day. Trains arrive, stop and leave inside the cities. On the map a railway is only a line. A river stops the tracks until you build a **railway bridge**.
 
 Every city has a **score** from 0 to 100. People move to better places, so a good city grows and a bad one shrinks. Tap a city to see its score, how fast it grows and its two biggest problems. Press **Services** to build power, water, hospital, school, police, cleaning and a factory, and to make them bigger when the city grows. Drought, heat and heavy rain come with a warning 10 days before.
+
+Tap empty land on the map to build a **farm**, or a marked place to dig for coal, iron or oil. Buildings wear out and need **repairs**.
+
+The **Government** button at the top opens the letters from your people and the seven government buildings: vote on bills in Parliament, set the interest rate, the tax and the yearly budget, and read the history book.
 
 To see 20 years with five cities in numbers: set `SHOW=1` and run `npx vitest run src/game/growth.test.ts`.
 

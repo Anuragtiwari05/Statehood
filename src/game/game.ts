@@ -1,10 +1,13 @@
 import { areaKm2, cityCapacity } from './area'
 import { CITY, LEVELS, MONEY, PEOPLE, PLACING, TIME } from './balance'
-import { biggerCost, buildCost, BUILDS, effects, isBridge, isKind, isService, sizeOf, whyNot } from './builds'
+import { biggerCost, buildCost, BUILDS, isBridge, isKind, isService, sizeOf, whyNot } from './builds'
 import { COUNTRIES, insideRegion, regionAt, STATES } from './countries'
+import { cityMoney as moneyOf, govDay, landPrice, moneyLines, newGov, remember, rulesOf, type Gov } from './gov'
 import { nextDay, stateOf } from './growth'
 import { coastDistance, landHeight, riverDistance } from './land'
-import { railwayMoney, type Railway } from './railway'
+import type { Railway } from './railway'
+import { PLAIN, type Rules } from './rules'
+import { WORK_NAMES, type Work } from './works'
 
 export { areaKm2, cityCapacity }
 export const SAVE_VERSION = 1
@@ -25,6 +28,10 @@ export interface Placed {
   size?: number
   /** Paid for on the map. It gets its place when the player enters the city. */
   waiting?: boolean
+  /** 0 is new, 1 is worn out. */
+  worn?: number
+  /** The style of the parliament. */
+  look?: string
 }
 
 export interface City {
@@ -41,6 +48,8 @@ export interface City {
   peak?: number
   foundedDay: number
   capital: boolean
+  /** How much people have learned, 0 to 1. Better workers pay more tax. */
+  skill?: number
   placed: Placed[]
   /** Radius on the day it was founded. The marked places for airport and port were chosen then. */
   firstRadius?: number
@@ -58,31 +67,30 @@ export interface Game {
   villages: number
   /** Decides the weather of this country. */
   seed: number
+  /** Farms, mines and oil wells. */
+  works: Work[]
+  gov: Gov
 }
 
-export const newGame = (seed = 1): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1, villages: PEOPLE.villages, seed })
+export const newGame = (seed = 1): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1, villages: PEOPLE.villages, seed, works: [], gov: newGov() })
 
 // Cities
 
 export const cityCost = (radius: number) => Math.round((CITY.costBase + areaKm2(radius) * CITY.costPerKm2) / 10) * 10
 export const cityUpkeep = (radius: number) => CITY.upkeepBase + areaKm2(radius) * CITY.upkeepPerKm2
-type Earning = Pick<City, 'population' | 'radius'> & { placed?: Placed[] }
+type Earning = Pick<City, 'population' | 'radius'> & { id?: number; placed?: Placed[]; skill?: number }
 /** Money in and money out in one day. */
-export function cityMoney(city: Earning) {
-  const e = effects(city.placed ?? [])
-  return {
-    earned: city.population * (MONEY.taxPerPerson * (1 + e.tax) + e.perPerson) + e.income,
-    spent: cityUpkeep(city.radius) + e.upkeep,
-  }
-}
-export function cityIncome(city: Earning) {
-  const { earned, spent } = cityMoney(city)
+export const cityMoney = (city: Earning, rules?: Rules) => moneyOf(city, cityUpkeep(city.radius), rules)
+export function cityIncome(city: Earning, rules: Rules = PLAIN) {
+  const { earned, spent } = cityMoney(city, rules)
   return earned - spent
 }
 export const cityLevel = (population: number) => LEVELS.findLastIndex((l) => population >= l.from)
 
 export const totalPopulation = (game: Game) => game.cities.reduce((sum, c) => sum + c.population, 0)
-export const totalIncome = (game: Game) => game.cities.reduce((sum, c) => sum + cityIncome(c), 0) + game.railways.reduce((sum, r) => sum + railwayMoney(game, r).profit, 0)
+/** Where the money of one day comes from and where it goes. */
+export const budgetLines = (game: Game) => moneyLines(game, cityUpkeep)
+export const totalIncome = (game: Game) => budgetLines(game).reduce((sum, l) => sum + l.amount, 0)
 
 // Choosing a site
 
@@ -90,7 +98,7 @@ export type SiteCheck = { ok: true } | { ok: false; reason: string }
 const no = (reason: string): SiteCheck => ({ ok: false, reason })
 
 /** Can a city with this area stand here? The reason is written for the player. */
-export function checkSite(cities: City[], x: number, z: number, radius: number): SiteCheck {
+export function checkSite({ cities, works = [] }: { cities: City[]; works?: Work[] }, x: number, z: number, radius: number): SiteCheck {
   if (coastDistance(x, z) < 0.15) return no('This is water. Choose a place on land.')
   const owner = regionAt(COUNTRIES, x, z)
   if (owner !== 0) return no(`This land belongs to ${COUNTRIES[owner].name}.`)
@@ -100,6 +108,7 @@ export function checkSite(cities: City[], x: number, z: number, radius: number):
   for (const c of cities) {
     if (Math.hypot(c.x - x, c.z - z) < c.radius + radius + CITY.gap) return no(`Too close to ${c.name}.`)
   }
+  for (const w of works) if (Math.hypot(w.x - x, w.z - z) < radius + 0.6) return no(`Your ${WORK_NAMES[w.kind].toLowerCase()} is in the way.`)
   let points = 0
   let water = 0
   let mountain = 0
@@ -125,7 +134,8 @@ export function checkSite(cities: City[], x: number, z: number, radius: number):
 }
 
 /** A good free place for a new city: open land near water and near the middle of the country. */
-export function suggestSite(cities: City[], radius = CITY.startRadius) {
+export function suggestSite(game: { cities: City[]; works?: Work[] }, radius = CITY.startRadius) {
+  const { cities } = game
   const spots: { x: number; z: number; score: number }[] = []
   for (let x = -26; x <= 26; x += 2) {
     for (let z = -14; z <= 28; z += 2) {
@@ -136,7 +146,7 @@ export function suggestSite(cities: City[], radius = CITY.startRadius) {
     }
   }
   spots.sort((a, b) => a.score - b.score)
-  return spots.find((s) => checkSite(cities, s.x, s.z, radius).ok) ?? null
+  return spots.find((s) => checkSite(game, s.x, s.z, radius).ok) ?? null
 }
 
 /** What the player gains from a site, in a few words. */
@@ -157,7 +167,7 @@ export function foundCity(game: Game, site: { x: number; z: number; radius: numb
   const cost = cityCost(site.radius)
   if (!name || cost > game.money || site.radius < CITY.minRadius || site.radius > CITY.maxRadius) return null
   if (game.cities.some((c) => c.name.toLowerCase() === name.toLowerCase())) return null
-  if (!checkSite(game.cities, site.x, site.z, site.radius).ok) return null
+  if (!checkSite(game, site.x, site.z, site.radius).ok) return null
   const city: City = {
     id: game.nextId,
     name,
@@ -172,26 +182,27 @@ export function foundCity(game: Game, site: { x: number; z: number; radius: numb
     placed: [],
     firstRadius: site.radius,
   }
-  return { ...game, money: game.money - cost, cities: [...game.cities, city], nextId: game.nextId + 1, villages: game.villages - CITY.startPopulation }
+  const next = { ...game, money: game.money - cost, cities: [...game.cities, city], nextId: game.nextId + 1, villages: game.villages - CITY.startPopulation }
+  return remember(next, city.capital ? `${name} is founded. It is the capital.` : `${name} is founded.`, true)
 }
 
 /** Price of making the area one step bigger, or null when it cannot grow any more. */
-export function expandCost(city: Pick<City, 'radius'>) {
+export function expandCost(city: Pick<City, 'radius'>, price = 1) {
   const next = Math.min(CITY.maxRadius, city.radius + CITY.expandStep)
   if (next - city.radius < 0.01) return null
-  return Math.round(((areaKm2(next) - areaKm2(city.radius)) * CITY.costPerKm2 * CITY.expandPrice) / 10) * 10
+  return Math.round(((areaKm2(next) - areaKm2(city.radius)) * CITY.costPerKm2 * CITY.expandPrice * price) / 10) * 10
 }
 
-export function checkExpand(cities: City[], id: number): SiteCheck {
+export function checkExpand({ cities, works }: Pick<Game, 'cities' | 'works'>, id: number): SiteCheck {
   const city = cities.find((c) => c.id === id)
   if (!city || expandCost(city) === null) return no('This city has reached its largest size.')
-  return checkSite(cities.filter((c) => c.id !== id), city.x, city.z, Math.min(CITY.maxRadius, city.radius + CITY.expandStep))
+  return checkSite({ cities: cities.filter((c) => c.id !== id), works }, city.x, city.z, Math.min(CITY.maxRadius, city.radius + CITY.expandStep))
 }
 
 export function expandCity(game: Game, id: number): Game | null {
   const city = game.cities.find((c) => c.id === id)
-  const cost = city && expandCost(city)
-  if (!city || !cost || cost > game.money || !checkExpand(game.cities, id).ok) return null
+  const cost = city && expandCost(city, landPrice(game))
+  if (!city || !cost || cost > game.money || !checkExpand(game, id).ok) return null
   const radius = Math.min(CITY.maxRadius, city.radius + CITY.expandStep)
   return { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, radius, firstRadius: c.firstRadius ?? c.radius } : c)) }
 }
@@ -202,9 +213,11 @@ export function expandCity(game: Game, id: number): Game | null {
 export function placeBuilding(game: Game, id: number, placed: Placed, cost: number): Game | null {
   const city = game.cities.find((c) => c.id === id)
   if (!city || !isKind(placed.kind) || whyNot(placed.kind, city) || cost > game.money || cost < buildCost(placed.kind)) return null
-  if (isBridge(placed.kind) && city.placed.some((p) => p.line === placed.line)) return null
-  const thing: Placed = { ...placed, paid: cost, people: Math.round(city.peak ?? city.population) }
-  return { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
+  if ((isBridge(placed.kind) || placed.kind === 'rail_bridge') && city.placed.some((p) => p.line === placed.line)) return null
+  const thing: Placed = { ...placed, ...(placed.kind === 'parliament' && { look: game.gov.style }), paid: cost, people: Math.round(city.peak ?? city.population) }
+  const next = { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
+  const { group, name } = BUILDS[placed.kind]
+  return group === 'government' || placed.kind === 'airport' || placed.kind === 'port' ? remember(next, `${name} opened in ${city.name}.`, true) : next
 }
 
 const withPlaced = (game: Game, id: number, change: (placed: Placed[]) => Placed[], money = 0): Game => ({
@@ -248,7 +261,8 @@ export function gain(game: Game, city: City, kind: string, size = 1) {
   const placed = size > 1 ? city.placed.map((p) => (p.kind === kind ? { ...p, size } : p)) : [...city.placed, { kind, x: 0, z: 0, turn: 0 }]
   const more = { ...city, placed }
   const [now, then] = [stateOf(game, city), stateOf(game, more)]
-  return { money: cityIncome(more) - cityIncome(city), score: then.score - now.score, jobs: then.jobs - now.jobs }
+  const rules = rulesOf(game)
+  return { money: cityIncome(more, rules) - cityIncome(city, rules), score: then.score - now.score, jobs: then.jobs - now.jobs }
 }
 
 export const refund = (placed: Placed) => Math.round((placed.paid ?? 0) * PLACING.refund)
@@ -257,6 +271,7 @@ export const refund = (placed: Placed) => Math.round((placed.paid ?? 0) * PLACIN
 export function whyKeep(city: City, placed: Placed, railways: Railway[] = []) {
   if (placed.kind === 'station' && railways.some((r) => r.a === city.id || r.b === city.id)) return 'A railway to another city uses this station.'
   if (placed.kind === 'rail' && city.placed.some((p) => p.kind === 'station')) return 'The station needs this line.'
+  if (placed.kind === 'rail' && city.placed.some((p) => p.kind === 'rail_bridge')) return 'Take the railway bridge away first.'
   if (isBridge(placed.kind)) return 'People live on both sides now, so the bridge stays.'
   return ''
 }
@@ -287,7 +302,7 @@ export function advance(game: Game, days: number, each?: (now: Game, step: numbe
     const midnight = now.day + step > next - 1e-7
     now = { ...now, money: now.money + income * step, day: midnight ? next : now.day + step }
     if (!midnight) break
-    now = nextDay(now)
+    now = govDay(nextDay(now))
     income = totalIncome(now)
   }
   return now
@@ -307,15 +322,9 @@ export function passTimeAway(game: Game, seconds: number): { game: Game; report:
   let earned = 0
   let spent = 0
   const now = advance(game, days, (g, step) => {
-    for (const c of g.cities) {
-      const day = cityMoney(c)
-      earned += day.earned * step
-      spent += day.spent * step
-    }
-    for (const r of g.railways) {
-      const day = railwayMoney(g, r)
-      earned += (day.tickets + day.freight) * step
-      spent += day.upkeep * step
+    for (const l of budgetLines(g)) {
+      if (l.amount > 0) earned += l.amount * step
+      else spent -= l.amount * step
     }
   })
   return { game: now, report: { days, earned, spent, people: totalPopulation(now) - totalPopulation(game) } }

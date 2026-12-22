@@ -20,7 +20,9 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `apt_low_a` | [Low Rise Modern Condo 3](https://sketchfab.com/3d-models/9e891744efb04f359c88aaed25c0b53f) | aitortilla01 |
 | `apt_low_b` | [Low Rise Modern Condo 2](https://sketchfab.com/3d-models/2aaa4c5fb7c24e829973ea4576db41ba) | aitortilla01 |
 | `apt_low_c` | [Modern Low Rise Condo 1](https://sketchfab.com/3d-models/168f378f03f24f1280e76c824b3cf7fc) | aitortilla01 |
+| `army_truck` | [Military Truck 1/2 Ton](https://sketchfab.com/3d-models/5d19c751b12849eeb390d637b2b686a1) | Arion Digital |
 | `atc_tower` | [Johannesburg airport tower](https://sketchfab.com/3d-models/73b6b31df5fc444da63e64b708e97c3e) | Martin Mikulić |
+| `barracks` | [Barracks](https://sketchfab.com/3d-models/eab5bdb2d4784118834e72b25404632a) | Oakioats |
 | `birch` | [Birch tree](https://sketchfab.com/3d-models/aa842dffd9654d33b8b91170ce83c172) | evolveduk |
 | `bridge_arch` | [Bridge winter](https://sketchfab.com/3d-models/aa2336ee78dd4de580822bbcf3a7ca5f) | TheDrone |
 | `bridge_beam` | [Modular Road Bridge](https://sketchfab.com/3d-models/f14e768fde1d4d4d9ef8886ca55cfc03) | VectorMan |
@@ -28,11 +30,14 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `bridge_susp` | [Golden Gate Bridge](https://sketchfab.com/3d-models/a0ee5a9c285849c0819af5f366be3835) | JuanG3D |
 | `bridge_truss` | [Railway Bridge 76m](https://sketchfab.com/3d-models/cace9b79f46f4e99bc76c0d6bbc1e8fc) | Szakal |
 | `cars` | [Generic passenger car pack](https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5) | Comrade1280 |
+| `clock_tower` | [Big Ben](https://sketchfab.com/3d-models/c8c3917864624058831ca02ac229fb12) | focara |
 | `coach` | [Indian Express Train | Passenger Compartment](https://sketchfab.com/3d-models/1e5e4bd92b3b4da092af1ee3c802d3d8) | Prabhu Ram |
 | `containers` | [Containers](https://sketchfab.com/3d-models/2776226132ff4fda9921e7b99229e50a) | zapley |
 | `crane_portal` | [simple Industry Crane 1](https://sketchfab.com/3d-models/5d20917b925d4d0dae63e56058af1d11) | ribot02 |
 | `crane_sts` | [Crane Harbour](https://sketchfab.com/3d-models/ae2b1da54f6a4e28ba5f7daa1c6dc5b8) | jhervianto |
+| `factory` | [Soda Factory](https://sketchfab.com/3d-models/9a9eedff0d694219a6b22eb3317d1a66) | novusod |
 | `fir` | [Fir tree](https://sketchfab.com/3d-models/3f39aa5485e94477a36b435f7a1a8b54) | evolveduk |
+| `garbage_truck` | [Garbage Truck](https://sketchfab.com/3d-models/5d505fdbcc594cb3b3f1b30be8240ad7) | Lung_ong |
 | `glass_low` | [Low rise wall to wall office building](https://sketchfab.com/3d-models/38dbab09788c4121bee3837e442d7d0f) | aitortilla01 |
 | `glass_tower_b` | [Miami style condominium](https://sketchfab.com/3d-models/b3e16399830045a7b67ec8e02447fd27) | aitortilla01 |
 | `glass_tower_c` | [The Vizcayne, Miami](https://sketchfab.com/3d-models/2f326604f2c34a09b3dcf3d6f8e3fd4b) | aitortilla01 |
@@ -40,10 +45,12 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `gov_court` | [Utrecht Stadhuis/City Hall](https://sketchfab.com/3d-models/4853a41f3ef4437d812bd80571fc4d67) | Dybo |
 | `gov_defence` | [Ministry of Interior (Riyadh)](https://sketchfab.com/3d-models/57ce1ca5946b4c5aa2094b1745be705d) | aitortilla01 |
 | `gov_finance` | [Agency Building](https://sketchfab.com/3d-models/28c14e8ba35c4e89b178ebf883d94df3) | novusod |
+| `gov_gothic` | [Gothic City Palace - "Het Markiezenhof"](https://sketchfab.com/3d-models/7fd0bc0039fa40589dcc119c69000103) | 3DBuilder |
 | `gov_office` | [Paris Police Station](https://sketchfab.com/3d-models/6314692176a44290b1ba432f9ea4840f) | aitortilla01 |
 | `gov_parliament` | [Texas State Capitol](https://sketchfab.com/3d-models/aa83cc3a4cdb439a91f5dbf22361b8ad) | 85 edgecroft |
 | `gov_revenue` | [Low rise department store building](https://sketchfab.com/3d-models/fbf28e40ff7b409191b2082497f29aeb) | aitortilla01 |
 | `hangar` | [j type hanger](https://sketchfab.com/3d-models/d86713d61b4941378a6ad21569e0cbac) | ElectricL |
+| `hospital` | [Hospital Building](https://sketchfab.com/3d-models/ca75f799ee0b48539e1ce1aef955852e) | Sba Stuff |
 | `house_a` | [American style house](https://sketchfab.com/3d-models/fb722ab0446d45a8829d55f436e3c2ba) | Kishikov |
 | `house_b` | [Surburban Starter House](https://sketchfab.com/3d-models/13a17971271d402886c164628afd50c7) | novusod |
 | `house_c` | [California bungalow, exterior](https://sketchfab.com/3d-models/9253163a82664090972e58f2a52425d2) | kelp.strewn |
@@ -59,12 +66,19 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `office_wedge` | [Low rise wall to wall office building](https://sketchfab.com/3d-models/6488ad5edd1d454884b3fe030f5f04b1) | aitortilla01 |
 | `pine` | [Pine Tree](https://sketchfab.com/3d-models/d45218a3fab349e5b1de040f29e7b6f9) | evolveduk |
 | `plane` | [Low Poly Airliner](https://sketchfab.com/3d-models/f06d488f08764e3ca26f2917d4053c69) | Mauro3D |
+| `police` | [Hawkins Police Station](https://sketchfab.com/3d-models/a2d23ac1a8f34d9a8312995e78944d39) | Sea Land Air |
+| `powerhouse` | [Konshin's manufactory power plant](https://sketchfab.com/3d-models/3290c577d278462d89b3c335c7cd1218) | alresaarvi |
+| `school` | [school building](https://sketchfab.com/3d-models/d34ac09a3ca544df999485c4b311abcc) | swjeta |
 | `ship` | [Cargo ship](https://sketchfab.com/3d-models/b7c97df584824ca682d26daabf401f87) | hungry_drifter |
 | `spruce` | [Spruce](https://sketchfab.com/3d-models/a50a5df3164246a5af97992cec33a143) | evolveduk |
 | `station` | [Baku-Sabunchi-Surakhani Railway Station](https://sketchfab.com/3d-models/669ed1acd9554f07a4ceb5aa41c46523) | Karpulya |
 | `street_light` | [Street Light](https://sketchfab.com/3d-models/2d44b333f56c4faaab1bd2007868cc37) | KloWorks |
+| `tank` | [T98 Main Battle Tank](https://sketchfab.com/3d-models/d75cdec1a34b417fadbb72656664b54a) | Risama |
 | `terminal` | [OSLO OPERA HOUSE](https://sketchfab.com/3d-models/d515a3f785774043b19e31b7c968a545) | monserrathroand |
+| `tower_crane` | [Tower Crane](https://sketchfab.com/3d-models/49851dc7a51b43bda6aea06856c26a85) | Chamod1999 |
 | `warehouse` | [Warehouse Building](https://sketchfab.com/3d-models/0c37b0f92cb54e07a1e1c6c3df9f8439) | OmegaRedZA |
+| `water_tower` | [Weathered Water Tower](https://sketchfab.com/3d-models/bff3a33dff32414e83fa57e650e701ce) | Pippa |
+| `waterworks` | [Water Treatment Plant](https://sketchfab.com/3d-models/ecd23ff01937450596dd6dafd85fb33b) | Rosbergen Designs |
 
 ## Ground pictures and skies
 

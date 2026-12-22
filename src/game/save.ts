@@ -1,6 +1,7 @@
 import { PEOPLE, SERVICE } from './balance'
 import { SERVICES } from './builds'
 import { SAVE_VERSION, totalPopulation, type City, type Game } from './game'
+import { newGov } from './gov'
 
 export interface SaveFile {
   game: Game
@@ -42,7 +43,7 @@ export async function readSave(): Promise<SaveFile | null> {
 
 /** Saves from before the city score get everything that the new rules need. */
 export function upgrade(old: Game): Game {
-  const game = { ...old, railways: old.railways ?? [] }
+  const game = { ...old, railways: old.railways ?? [], works: old.works ?? [], gov: old.gov ?? pastOf(old) }
   if (game.villages !== undefined) return game
   return {
     ...game,
@@ -50,6 +51,17 @@ export function upgrade(old: Game): Game {
     villages: Math.max(PEOPLE.villages / 10, PEOPLE.villages - totalPopulation(game)),
     cities: game.cities.map((c) => ({ ...c, peak: c.population, placed: [...c.placed, ...gifts(c)] })),
   }
+}
+
+/** The history book of a country from before there was one. */
+function pastOf(game: Game) {
+  const gov = newGov()
+  const name = (id: number) => game.cities.find((c) => c.id === id)?.name
+  const past = [
+    ...game.cities.map((c) => ({ day: Math.floor(c.foundedDay), text: c.capital ? `${c.name} is founded. It is the capital.` : `${c.name} is founded.`, good: true })),
+    ...(game.railways ?? []).map((r) => ({ day: Math.floor(r.day), text: `The railway joins ${name(r.a)} and ${name(r.b)}.`, good: true })),
+  ].sort((a, b) => a.day - b.day)
+  return { ...gov, history: [...gov.history, ...past], lastLetter: Math.floor(game.day) - 10, budgetYear: -1 }
 }
 
 /** Cities from before the services get them for free, as large as they need now. */

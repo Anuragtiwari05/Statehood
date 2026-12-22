@@ -439,5 +439,103 @@
     "licence": "CC Attribution",
     "page": "https://sketchfab.com/3d-models/a0ee5a9c285849c0819af5f366be3835",
     "uid": "a0ee5a9c285849c0819af5f366be3835"
+  },
+  "hospital": {
+    "name": "Hospital Building",
+    "author": "Sba Stuff",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/ca75f799ee0b48539e1ce1aef955852e",
+    "uid": "ca75f799ee0b48539e1ce1aef955852e"
+  },
+  "school": {
+    "name": "school building",
+    "author": "swjeta",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/d34ac09a3ca544df999485c4b311abcc",
+    "uid": "d34ac09a3ca544df999485c4b311abcc"
+  },
+  "police": {
+    "name": "Hawkins Police Station",
+    "author": "Sea Land Air",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/a2d23ac1a8f34d9a8312995e78944d39",
+    "uid": "a2d23ac1a8f34d9a8312995e78944d39"
+  },
+  "powerhouse": {
+    "name": "Konshin's manufactory power plant",
+    "author": "alresaarvi",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/3290c577d278462d89b3c335c7cd1218",
+    "uid": "3290c577d278462d89b3c335c7cd1218"
+  },
+  "waterworks": {
+    "name": "Water Treatment Plant",
+    "author": "Rosbergen Designs",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/ecd23ff01937450596dd6dafd85fb33b",
+    "uid": "ecd23ff01937450596dd6dafd85fb33b"
+  },
+  "water_tower": {
+    "name": "Weathered Water Tower",
+    "author": "Pippa",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/bff3a33dff32414e83fa57e650e701ce",
+    "uid": "bff3a33dff32414e83fa57e650e701ce"
+  },
+  "factory": {
+    "name": "Soda Factory",
+    "author": "novusod",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/9a9eedff0d694219a6b22eb3317d1a66",
+    "uid": "9a9eedff0d694219a6b22eb3317d1a66"
+  },
+  "garbage_truck": {
+    "name": "Garbage Truck",
+    "author": "Lung_ong",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/5d505fdbcc594cb3b3f1b30be8240ad7",
+    "uid": "5d505fdbcc594cb3b3f1b30be8240ad7"
+  },
+  "tower_crane": {
+    "name": "Tower Crane",
+    "author": "Chamod1999",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/49851dc7a51b43bda6aea06856c26a85",
+    "uid": "49851dc7a51b43bda6aea06856c26a85"
+  },
+  "gov_gothic": {
+    "name": "Gothic City Palace - \"Het Markiezenhof\"",
+    "author": "3DBuilder",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/7fd0bc0039fa40589dcc119c69000103",
+    "uid": "7fd0bc0039fa40589dcc119c69000103"
+  },
+  "clock_tower": {
+    "name": "Big Ben",
+    "author": "focara",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/c8c3917864624058831ca02ac229fb12",
+    "uid": "c8c3917864624058831ca02ac229fb12"
+  },
+  "barracks": {
+    "name": "Barracks",
+    "author": "Oakioats",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/eab5bdb2d4784118834e72b25404632a",
+    "uid": "eab5bdb2d4784118834e72b25404632a"
+  },
+  "army_truck": {
+    "name": "Military Truck 1/2 Ton",
+    "author": "Arion Digital",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/5d19c751b12849eeb390d637b2b686a1",
+    "uid": "5d19c751b12849eeb390d637b2b686a1"
+  },
+  "tank": {
+    "name": "T98 Main Battle Tank",
+    "author": "Risama",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/d75cdec1a34b417fadbb72656664b54a",
+    "uid": "d75cdec1a34b417fadbb72656664b54a"
   }
 }
