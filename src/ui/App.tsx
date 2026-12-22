@@ -7,6 +7,7 @@ import {
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
 import { amount, Close, Coin, Flag, perDay, Person } from './bits'
+import { CityLife, CityServices, otherThings, ScoreParts, WeatherNote } from './LifeCards'
 import { CityRail, LineCard, RailwayCard } from './RailCards'
 import { useGame } from './store'
 
@@ -167,12 +168,23 @@ function DraftCard() {
 function CityCard({ id }: { id: number }) {
   const city = useGame((s) => s.game.cities.find((c) => c.id === id))
   const clear = useGame((s) => s.clear)
+  const [view, setView] = useState<'city' | 'services' | 'score'>('city')
   if (!city) return null
+  if (view !== 'city') {
+    return (
+      <section className="card long">
+        <Close onClick={clear} />
+        <h2>{view === 'services' ? `Services in ${city.name}` : `Score of ${city.name}`}</h2>
+        {view === 'services' ? <CityServices city={city} /> : <ScoreParts city={city} />}
+        <button onClick={() => setView('city')}>Back</button>
+      </section>
+    )
+  }
   const income = cityIncome(city)
   const full = city.population / cityCapacity(city.radius)
-  const built = builtNames(city)
+  const built = builtNames(otherThings(city))
   return (
-    <section className="card">
+    <section className="card long">
       <Close onClick={clear} />
       <h2>
         {city.capital && <Flag />}
@@ -195,13 +207,17 @@ function CityCard({ id }: { id: number }) {
           <dd>{full < 0.01 ? 'under 1%' : `${Math.round(full * 100)}%`}</dd>
         </div>
       </dl>
+      <CityLife city={city} onScore={() => setView('score')} onServices={() => setView('services')} />
       {built.length > 0 && <p className="hint">Built: {built.join(', ').toLowerCase().replace(/pm's/g, "PM's").replace(/hq/g, 'HQ')}.</p>}
       <CityRail city={city} />
       {city.capital && <NextStep />}
       {income < 0 && <p className="hint">This city loses money until more people arrive.</p>}
-      <button className="main" onClick={() => useGame.getState().enter(id)}>
-        Enter
-      </button>
+      <div className="buttons">
+        <button onClick={() => setView('services')}>Services</button>
+        <button className="main" onClick={() => useGame.getState().enter(id)}>
+          Enter
+        </button>
+      </div>
     </section>
   )
 }
@@ -335,6 +351,7 @@ export function App() {
       ) : (
         <>
           <TopBar />
+          <WeatherNote />
           {inside !== null && (
             <>
               {arrived && (
@@ -374,7 +391,7 @@ export function App() {
             ) : spot ? (
               <SpotCard />
             ) : selected !== null ? (
-              <CityCard id={selected} />
+              <CityCard key={selected} id={selected} />
             ) : (
               none && (
                 <section className="card">

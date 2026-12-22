@@ -80,7 +80,7 @@ export class Relief {
   level(city: Pick<City, 'x' | 'z' | 'radius' | 'seed' | 'firstRadius' | 'placed'>) {
     if (this.untouched) this.heights.set(this.untouched)
     this.rail = null
-    const placed = city.placed ?? []
+    const placed = (city.placed ?? []).filter((p) => !p.waiting)
     if (!placed.length) return this
     this.untouched ??= this.heights.slice()
     this.taken = new Uint8Array(this.heights.length)

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { CITY, TIME } from '../game/balance'
-import { advance, expandCity, foundCity, newGame, passTimeAway, placeBuilding, removeBuilding, suggestSite, type AwayReport, type Game, type Placed } from '../game/game'
+import { advance, expandCity, foundCity, makeBigger, newGame, orderService, passTimeAway, placeBuilding, removeBuilding, suggestSite, type AwayReport, type Game, type Placed } from '../game/game'
 import { bestRoute, buildRailway, closeRailway, drawnRoute, whyNoLine } from '../game/railway'
 import { deleteSave, readSave, writeSave } from '../game/save'
 
@@ -68,6 +68,9 @@ interface State {
   /** True when it is built and paid. */
   place: (id: number, placed: Placed, cost: number) => boolean
   remove: (id: number, placed: Placed) => void
+  /** Build a service from the map. */
+  order: (id: number, kind: string) => void
+  enlarge: (id: number, kind: string) => void
   restart: () => void
   startLine: (from: number) => void
   /** Choose the city at the other end. The game finds the best way, or uses the drawn one. */
@@ -81,6 +84,8 @@ interface State {
 /** Only tell the player about an absence that lasted at least this many seconds. */
 const WORTH_TELLING = 120
 let leftAt = 0
+/** Each new country gets its own weather. */
+const fresh = () => newGame(Math.floor(Math.random() * 1e9))
 
 export const useGame = create<State>((set, get) => {
   const save = () => {
@@ -98,7 +103,7 @@ export const useGame = create<State>((set, get) => {
 
   return {
     ready: false,
-    game: newGame(),
+    game: fresh(),
     speed: 1,
     spot: null,
     draft: null,
@@ -190,9 +195,21 @@ export const useGame = create<State>((set, get) => {
       set({ game: next })
       save()
     },
+    order: (id, kind) => {
+      const next = orderService(get().game, id, kind)
+      if (!next) return
+      set({ game: next })
+      save()
+    },
+    enlarge: (id, kind) => {
+      const next = makeBigger(get().game, id, kind)
+      if (!next) return
+      set({ game: next })
+      save()
+    },
     restart: () => {
       deleteSave().catch(() => {})
-      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, line: null, railway: null, inside: null, placing: false, away: null, born: new Map() })
+      set({ game: fresh(), speed: 1, spot: null, draft: null, selected: null, line: null, railway: null, inside: null, placing: false, away: null, born: new Map() })
     },
     startLine: (from) => set({ line: { from, to: null, points: null, byHand: false, trace: null, text: '' }, selected: null, spot: null, railway: null }),
     joinLine: (to, drawn) => {

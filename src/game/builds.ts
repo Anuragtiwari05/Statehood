@@ -1,8 +1,9 @@
-import { BUILD, PLACING, type BuildNumbers } from './balance'
+import { BUILD, PLACING, SCORE, SERVICE, type BuildNumbers } from './balance'
 import type { Placed } from './game'
 
 export type Kind = keyof typeof BUILD
-export type Group = 'transport' | 'bridges' | 'government'
+export type Group = 'services' | 'transport' | 'bridges' | 'government'
+export type Service = keyof typeof SERVICE.price
 
 export interface BuildInfo {
   name: string
@@ -13,6 +14,13 @@ export interface BuildInfo {
 }
 
 export const BUILDS: Record<Kind, BuildInfo> = {
+  power: { name: 'Power station', group: 'services', about: 'Light and power for homes and shops.', size: [130, 62] },
+  water: { name: 'Waterworks', group: 'services', about: 'Clean water for everyone.', size: [128, 60] },
+  hospital: { name: 'Hospital', group: 'services', about: 'Fewer people die, and more children are born.', size: [104, 56] },
+  school: { name: 'School', group: 'services', about: 'Families stay where their children can learn.', size: [84, 70] },
+  police: { name: 'Police station', group: 'services', about: 'Keeps the streets safe.', size: [46, 54] },
+  cleaning: { name: 'Cleaning depot', group: 'services', about: 'Trucks that keep the streets clean.', size: [66, 50] },
+  factory: { name: 'Factory', group: 'services', about: 'Work for people who find none. Its goods bring money.', size: [84, 82] },
   rail: { name: 'Railway line', group: 'transport', about: 'Tracks through the city. The station needs them.' },
   station: { name: 'Railway station', group: 'transport', about: 'Two cities with a station can be joined by rail.', size: [104, 40] },
   airport: { name: 'Airport', group: 'transport', about: 'Runway, terminal and tower. Visitors bring money.', size: [560, 170] },
@@ -33,27 +41,54 @@ export const BUILDS: Record<Kind, BuildInfo> = {
 export const KINDS = Object.keys(BUILDS) as Kind[]
 export const isKind = (kind: string): kind is Kind => kind in BUILDS
 export const isBridge = (kind: string) => kind.startsWith('bridge_')
+export const isService = (kind: string): kind is Service => kind in SERVICE.price
+export const SERVICES = Object.keys(SERVICE.price) as Service[]
 export const numbers = (kind: string): BuildNumbers => (isKind(kind) ? BUILD[kind] : { cost: 0, upkeep: 0 })
 
 export interface Effects {
   upkeep: number
   income: number
   perPerson: number
-  growth: number
   tax: number
+  jobs: number
+  transport: number
+  safety: number
+  /** People that each service can look after. */
+  serves: Record<Service, number>
 }
 
+/** People that a service of this size can look after. Size 0 is not built. */
+export const serves = (kind: Service, size: number) => Math.max(size ? SERVICE.serves[size - 1] : 0, kind === 'factory' ? 0 : SERVICE.small[kind])
+export const sizeOf = (placed: Pick<Placed, 'size'>) => placed.size ?? 1
+export const serviceCost = (kind: Service, size: number) => Math.round((SERVICE.cost[size - 1] * SERVICE.price[kind]) / 10) * 10
+export const serviceUpkeep = (kind: Service, size: number) => SERVICE.serves[size - 1] * SERVICE.upkeep * SERVICE.price[kind]
+/** The price of making a service one size bigger, or null when it cannot grow any more. */
+export const biggerCost = (placed: Placed) => (isService(placed.kind) && sizeOf(placed) < SERVICE.serves.length ? serviceCost(placed.kind, sizeOf(placed) + 1) : null)
+
+const known = new WeakMap<Placed[], Effects>()
 /** Everything that the buildings of the player do for one city. */
 export function effects(placed: Placed[]): Effects {
-  const all: Effects = { upkeep: 0, income: 0, perPerson: 0, growth: 0, tax: 0 }
+  let all = known.get(placed)
+  if (all) return all
+  all = { upkeep: 0, income: 0, perPerson: 0, tax: 0, jobs: 0, transport: 0, safety: 0, serves: Object.fromEntries(SERVICES.map((k) => [k, serves(k, 0)])) as Record<Service, number> }
+  let bridges = 0
   for (const p of placed) {
+    if (isService(p.kind)) {
+      all.serves[p.kind] = serves(p.kind, sizeOf(p))
+      all.upkeep += serviceUpkeep(p.kind, sizeOf(p))
+      if (p.kind === 'factory') all.income += SERVICE.serves[sizeOf(p) - 1] * SERVICE.goods
+      continue
+    }
     const n = numbers(p.kind)
     all.upkeep += n.upkeep
     all.income += n.income ?? 0
     all.perPerson += n.perPerson ?? 0
-    all.growth += n.growth ?? 0
     all.tax += n.tax ?? 0
+    all.jobs += n.jobs ?? 0
+    all.safety += n.safety ?? 0
+    if (!isBridge(p.kind) || ++bridges <= SCORE.mostBridges) all.transport += n.transport ?? 0
   }
+  known.set(placed, all)
   return all
 }
 

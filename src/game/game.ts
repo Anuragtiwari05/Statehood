@@ -1,9 +1,12 @@
-import { CITY, LAND, LEVELS, MONEY, PLACING, TIME } from './balance'
-import { buildCost, BUILDS, effects, isBridge, isKind, whyNot } from './builds'
+import { areaKm2, cityCapacity } from './area'
+import { CITY, LEVELS, MONEY, PEOPLE, PLACING, TIME } from './balance'
+import { biggerCost, buildCost, BUILDS, effects, isBridge, isKind, isService, sizeOf, whyNot } from './builds'
 import { COUNTRIES, insideRegion, regionAt, STATES } from './countries'
+import { nextDay, stateOf } from './growth'
 import { coastDistance, landHeight, riverDistance } from './land'
 import { railwayMoney, type Railway } from './railway'
 
+export { areaKm2, cityCapacity }
 export const SAVE_VERSION = 1
 
 /** Something the player built inside a city. x and z are metres from its middle. */
@@ -18,6 +21,10 @@ export interface Placed {
   paid?: number
   /** Population on that day. Houses that were there already stay where they are. */
   people?: number
+  /** Services can be made bigger. 1 is the smallest. */
+  size?: number
+  /** Paid for on the map. It gets its place when the player enters the city. */
+  waiting?: boolean
 }
 
 export interface City {
@@ -30,6 +37,8 @@ export interface City {
   /** The same seed always grows the same streets and houses. */
   seed: number
   population: number
+  /** The most people that ever lived here. Their houses stay when they leave. */
+  peak?: number
   foundedDay: number
   capital: boolean
   placed: Placed[]
@@ -45,16 +54,18 @@ export interface Game {
   cities: City[]
   railways: Railway[]
   nextId: number
+  /** People who live in villages, outside all cities. */
+  villages: number
+  /** Decides the weather of this country. */
+  seed: number
 }
 
-export const newGame = (): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1 })
+export const newGame = (seed = 1): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1, villages: PEOPLE.villages, seed })
 
 // Cities
 
-export const areaKm2 = (radius: number) => Math.PI * (radius * LAND.kmPerUnit) ** 2
 export const cityCost = (radius: number) => Math.round((CITY.costBase + areaKm2(radius) * CITY.costPerKm2) / 10) * 10
 export const cityUpkeep = (radius: number) => CITY.upkeepBase + areaKm2(radius) * CITY.upkeepPerKm2
-export const cityCapacity = (radius: number) => areaKm2(radius) * CITY.peoplePerKm2
 type Earning = Pick<City, 'population' | 'radius'> & { placed?: Placed[] }
 /** Money in and money out in one day. */
 export function cityMoney(city: Earning) {
@@ -155,12 +166,13 @@ export function foundCity(game: Game, site: { x: number; z: number; radius: numb
     radius: site.radius,
     seed: (Math.imul(Math.round(site.x * 100), 73856093) ^ Math.imul(Math.round(site.z * 100), 19349663) ^ game.nextId) >>> 0,
     population: CITY.startPopulation,
+    peak: CITY.startPopulation,
     foundedDay: game.day,
     capital: game.cities.length === 0,
     placed: [],
     firstRadius: site.radius,
   }
-  return { ...game, money: game.money - cost, cities: [...game.cities, city], nextId: game.nextId + 1 }
+  return { ...game, money: game.money - cost, cities: [...game.cities, city], nextId: game.nextId + 1, villages: game.villages - CITY.startPopulation }
 }
 
 /** Price of making the area one step bigger, or null when it cannot grow any more. */
@@ -191,14 +203,52 @@ export function placeBuilding(game: Game, id: number, placed: Placed, cost: numb
   const city = game.cities.find((c) => c.id === id)
   if (!city || !isKind(placed.kind) || whyNot(placed.kind, city) || cost > game.money || cost < buildCost(placed.kind)) return null
   if (isBridge(placed.kind) && city.placed.some((p) => p.line === placed.line)) return null
-  const thing: Placed = { ...placed, paid: cost, people: Math.round(city.population) }
+  const thing: Placed = { ...placed, paid: cost, people: Math.round(city.peak ?? city.population) }
   return { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
 }
 
-/** What one more building changes in a city: money in a day, and how much faster people come. */
-export function gain(city: City, kind: string) {
-  const more = { ...city, placed: [...city.placed, { kind, x: 0, z: 0, turn: 0 }] }
-  return { money: cityIncome(more) - cityIncome(city), growth: effects(more.placed).growth - effects(city.placed).growth }
+const withPlaced = (game: Game, id: number, change: (placed: Placed[]) => Placed[], money = 0): Game => ({
+  ...game,
+  money: game.money + money,
+  cities: game.cities.map((c) => (c.id === id ? { ...c, placed: change(c.placed) } : c)),
+})
+
+/** Pay for a service on the map. It gets its place when the player enters the city. */
+export function orderService(game: Game, id: number, kind: string): Game | null {
+  const city = game.cities.find((c) => c.id === id)
+  if (!city || !isService(kind) || whyNot(kind, city)) return null
+  const cost = buildCost(kind)
+  if (cost > game.money) return null
+  return withPlaced(game, id, (all) => [...all, { kind, x: 0, z: 0, turn: 0, paid: cost, waiting: true }], -cost)
+}
+
+/** Make a service one size bigger. */
+export function makeBigger(game: Game, id: number, kind: string): Game | null {
+  const placed = game.cities.find((c) => c.id === id)?.placed.find((p) => p.kind === kind)
+  const cost = placed && biggerCost(placed)
+  if (!placed || !cost || cost > game.money) return null
+  return withPlaced(game, id, (all) => all.map((p) => (p === placed ? { ...p, size: sizeOf(p) + 1, paid: (p.paid ?? 0) + cost } : p)), -cost)
+}
+
+/** Give a place to what was paid for on the map. */
+export function settleWaiting(game: Game, id: number, found: Placed[]): Game {
+  const city = game.cities.find((c) => c.id === id)
+  if (!city || !found.length) return game
+  const people = Math.round(city.peak ?? city.population)
+  // They stand last in the row, because the houses around them were there before.
+  const done = new Set(found.map((f) => f.kind))
+  return withPlaced(game, id, (all) => [
+    ...all.filter((p) => !p.waiting || !done.has(p.kind)),
+    ...found.flatMap((f) => all.filter((p) => p.waiting && p.kind === f.kind).map(({ waiting, ...p }) => ({ ...p, x: f.x, z: f.z, turn: f.turn, people }))),
+  ])
+}
+
+/** What one more building, or a bigger one, changes in a city: money in a day, points of the city score, and work. */
+export function gain(game: Game, city: City, kind: string, size = 1) {
+  const placed = size > 1 ? city.placed.map((p) => (p.kind === kind ? { ...p, size } : p)) : [...city.placed, { kind, x: 0, z: 0, turn: 0 }]
+  const more = { ...city, placed }
+  const [now, then] = [stateOf(game, city), stateOf(game, more)]
+  return { money: cityIncome(more) - cityIncome(city), score: then.score - now.score, jobs: then.jobs - now.jobs }
 }
 
 export const refund = (placed: Placed) => Math.round((placed.paid ?? 0) * PLACING.refund)
@@ -223,29 +273,24 @@ export const builtNames = (city: City) => [...new Set(city.placed.filter((p) => 
 
 // Time
 
-/** Population after some days. Settlers rush in at first, and growth slows when the area is full. */
-export function growPopulation(population: number, radius: number, days: number, faster = 0) {
-  const full = population / cityCapacity(radius)
-  const rate = CITY.monthlyGrowth / 30 + CITY.settlersPerDay / (1 + population / CITY.settlersFade)
-  // Free land fills quickly. After that, growth comes from taller buildings.
-  const room = Math.max(1 - full, Math.max(0, 1 - full / CITY.tallest) * CITY.fullGrowth)
-  return population * (1 + rate * room * days * (1 + faster))
-}
-
-/** Let time pass. Long stretches are taken one day at a time, so the result is the same as playing them. */
-export function advance(game: Game, days: number): Game {
+/** Let time pass. People come and go once a day, so it does not matter how long the steps are. */
+export function advance(game: Game, days: number, each?: (now: Game, step: number) => void): Game {
   if (days <= 0) return game
-  let { money } = game
-  let cities = game.cities
+  let now = game
   let left = days
+  let income = totalIncome(now)
   while (left > 1e-9) {
-    const step = Math.min(1, left)
+    const next = Math.floor(now.day + 1e-7) + 1
+    const step = Math.min(left, next - now.day)
     left -= step
-    for (const c of cities) money += cityIncome(c) * step
-    for (const r of game.railways) money += railwayMoney({ cities }, r).profit * step
-    cities = cities.map((c) => ({ ...c, population: growPopulation(c.population, c.radius, step, effects(c.placed).growth) }))
+    each?.(now, step)
+    const midnight = now.day + step > next - 1e-7
+    now = { ...now, money: now.money + income * step, day: midnight ? next : now.day + step }
+    if (!midnight) break
+    now = nextDay(now)
+    income = totalIncome(now)
   }
-  return { ...game, day: game.day + days, money, cities }
+  return now
 }
 
 export interface AwayReport {
@@ -257,27 +302,22 @@ export interface AwayReport {
 
 /** What happened while the game was closed. */
 export function passTimeAway(game: Game, seconds: number): { game: Game; report: AwayReport } {
-  // Ten real years is plenty, and keeps a wrong device clock from freezing the game.
-  const days = Math.min(Math.max(0, seconds) / TIME.secondsPerDayAway, 525_600)
+  // One real year is plenty, and keeps a wrong device clock from freezing the game.
+  const days = Math.min(Math.max(0, seconds) / TIME.secondsPerDayAway, 52_560)
   let earned = 0
   let spent = 0
-  let now = game
-  let left = days
-  while (left > 1e-9) {
-    const step = Math.min(1, left)
-    left -= step
-    for (const c of now.cities) {
+  const now = advance(game, days, (g, step) => {
+    for (const c of g.cities) {
       const day = cityMoney(c)
       earned += day.earned * step
       spent += day.spent * step
     }
-    for (const r of now.railways) {
-      const day = railwayMoney(now, r)
+    for (const r of g.railways) {
+      const day = railwayMoney(g, r)
       earned += (day.tickets + day.freight) * step
       spent += day.upkeep * step
     }
-    now = advance(now, step)
-  }
+  })
   return { game: now, report: { days, earned, spent, people: totalPopulation(now) - totalPopulation(game) } }
 }
 

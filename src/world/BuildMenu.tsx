@@ -14,11 +14,12 @@ const GROUPS: { id: Group; name: string }[] = [
 let lastGroup: Group = 'transport'
 
 function Gain({ city, kind }: { city: City; kind: Kind }) {
-  const { money, growth } = gain(city, kind)
+  const { money, score, jobs } = gain(useGame.getState().game, city, kind)
   return (
     <span className="gain">
       <b className={money < 0 ? 'minus' : 'plus'}>{perDay(money)} a day</b>
-      {growth > 0 && `, city grows ${Math.round(growth * 100)}% faster`}
+      {score >= 0.5 && `, city score +${Math.round(score)}`}
+      {jobs >= 100 && `, ${amount(jobs)} jobs`}
     </span>
   )
 }

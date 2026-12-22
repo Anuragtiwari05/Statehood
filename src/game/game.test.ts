@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { CITY, LAND, MONEY, TIME } from './balance'
 import { COUNTRIES, regionAt, STATES } from './countries'
+import { SERVICES } from './builds'
 import {
-  advance, areaKm2, placeBuilding, removeBuilding, refund, whyKeep, expandCity, expandCost, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
+  advance, areaKm2, orderService, placeBuilding, removeBuilding, refund, whyKeep, expandCity, expandCost, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
   siteFeatures, suggestSite, totalPopulation, type Game,
 } from './game'
 import { coastDistance, landHeight, NEIGHBOUR_TOWNS, RIVERS } from './land'
@@ -152,7 +153,7 @@ describe('building a city', () => {
 
 describe('time and money', () => {
   it('grows a village into a town in a sensible time, and never past its area', () => {
-    const start = withCity()
+    const start = SERVICES.reduce((g, kind) => orderService(g, 1, kind)!, { ...withCity(), money: 5000 })
     const minutes = (days: number) => (days * TIME.secondsPerDay) / 60
     let game = start
     let days = 0
@@ -162,7 +163,8 @@ describe('time and money', () => {
     }
     expect(minutes(days)).toBeGreaterThan(4)
     expect(minutes(days)).toBeLessThan(25)
-    const old = advance(start, 40_000).cities[0]
+    const large = { ...start, cities: start.cities.map((c) => ({ ...c, placed: c.placed.map((p) => ({ ...p, size: 8 })) })) }
+    const old = advance(large, 20_000).cities[0]
     expect(old.population).toBeLessThanOrEqual(cityCapacity(old.radius) * CITY.tallest)
     expect(old.population).toBeGreaterThan(cityCapacity(old.radius))
   })
@@ -198,7 +200,6 @@ describe('time and money', () => {
 
     const port = placeBuilding(start, 1, { kind: 'port', x: 0, z: 0, turn: 0 }, 900)!
     expect(cityIncome(port.cities[0])).toBeGreaterThan(cityIncome(start.cities[0]) + 20)
-    expect(advance(two, 60).cities[0].population).toBeGreaterThan(advance(start, 60).cities[0].population)
     // Government buildings stand in the capital only.
     const second = foundCity(start, { ...site, x: -14, z: 6, name: 'Brena' })!
     expect(placeBuilding(second, 2, { kind: 'parliament', x: 0, z: 0, turn: 0 }, 800)).toBeNull()
@@ -209,7 +210,8 @@ describe('time and money', () => {
     let small = withCity()
     for (let i = 0; i < 300; i++) small = advance(small, 0.1)
     const large = advance(withCity(), 30)
-    expect(small.cities[0].population / large.cities[0].population).toBeCloseTo(1, 1)
+    expect(small.cities[0].population).toBe(large.cities[0].population)
+    expect(small.money).toBeCloseTo(large.money)
     expect(small.day).toBeCloseTo(30)
   })
 

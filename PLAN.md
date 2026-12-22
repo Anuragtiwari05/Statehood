@@ -398,7 +398,7 @@ Built in this order, and shown after each step:
 3. Placing railway line, station, airport, port, bridges and government buildings.
 4. Joining two cities by rail and earning money from it.
 
-All four steps are done. The city score comes next. Saving and time away work from step 1. Resources and other buildings follow.
+All four steps are done. The city score, services and weather rules are done and stand on the city card. Still to come: arrows and moving lines on the map, then localities, services, building sites and empty houses in the 3D city. Saving and time away work from step 1. Resources and other buildings follow.
 **Done when:** founding cities, joining them and watching money and people grow feels fun.
 
 ### Stage 2: People

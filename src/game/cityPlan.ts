@@ -172,7 +172,7 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
   const crossU = (i: number) => (i === railU ? 0 : halfU(i))
   const crossV = (j: number) => (j === railV ? 0 : halfV(j))
 
-  const placed = city.placed ?? []
+  const placed = (city.placed ?? []).filter((p) => !p.waiting)
   const sites = placed.filter((p) => isKind(p.kind) && BUILDS[p.kind].size).map(makeSite)
   const closed = sites.map((s) => {
     const [w, d] = BUILDS[s.kind].size!

@@ -63,6 +63,8 @@ export interface Preview {
   check: PlaceCheck
 }
 
+/** Houses stay when people leave. */
+const mostPeople = (city: City) => city.peak ?? city.population
 const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z)
 
 /** The 3D city. Everything it makes is thrown away by dispose(). */
@@ -189,7 +191,7 @@ export class CityWorld {
         return v
       })
     }
-    const first = growCity(plan, this.city.population, this.city.seed)
+    const first = growCity(plan, mostPeople(this.city), this.city.seed)
     await pause()
     const [grass, soil, rock, sand, asphalt, pavers, concrete, grassN, rockN, sky, trees, lamp, cars, trains] = await Promise.all([
       ...['grass', 'soil', 'rock', 'sand', 'asphalt', 'pavers', 'concrete'].map((n) => step(library.picture(n))),
@@ -247,7 +249,7 @@ export class CityWorld {
     this.wild = wildTrees(land, plan, settings.trees)
     this.apply(first, false)
     this.placeThings(false)
-    this.grown.population = this.city.population
+    this.grown.population = mostPeople(this.city)
 
     if (settings.effects) await this.makeEffects()
     if (this.stopped) return
@@ -520,7 +522,7 @@ export class CityWorld {
     const now = performance.now()
     const planned = this.planned
     const again = city !== planned && !sameThings(city, planned)
-    const enough = Math.abs(city.population / Math.max(1, this.grown.population) - 1) > 0.004 && now > this.grown.waiting
+    const enough = Math.abs(mostPeople(city) / Math.max(1, this.grown.population) - 1) > 0.004 && now > this.grown.waiting
     if (this.grown.busy || !this.growth || (!again && !enough)) return
     this.grown.busy = true
     this.grown.waiting = now + 2500
@@ -531,11 +533,11 @@ export class CityWorld {
       const things = again && city.placed !== planned.placed
       if (things) this.land.level(city)
       const plan = again ? planCity(city, this.land) : this.plan
-      const next = growCity(plan, city.population, city.seed)
+      const next = growCity(plan, mostPeople(city), city.seed)
       const changed = again || next.ground.size !== this.growth.ground.size || next.buildings.length !== this.growth.buildings.length || next.buildings.some((b) => !this.buildings.has(b.id))
       if (changed) await Promise.all([...new Set(next.buildings.map((b) => b.model))].map((n) => this.library.model(n)))
       if (this.stopped) return
-      this.grown.population = city.population
+      this.grown.population = mostPeople(city)
       if (again) {
         this.plan = plan
         this.planned = city
@@ -763,7 +765,7 @@ export class CityWorld {
       return
     }
     const { from, way } = this.ray(x, y)
-    const found = this.city.placed.find((p) => p.kind !== 'rail' && this.touches(p, from, way)) ?? (spot && this.touchesRail(this.plan.rail?.points, spot) ? this.city.placed.find((p) => p.kind === 'rail') : undefined)
+    const found = this.city.placed.find((p) => p.kind !== 'rail' && !p.waiting && this.touches(p, from, way)) ?? (spot && this.touchesRail(this.plan.rail?.points, spot) ? this.city.placed.find((p) => p.kind === 'rail') : undefined)
     this.onChoose(found ?? null)
   }
 

@@ -6,6 +6,7 @@ import { cityPassengers } from '../game/railway'
 import { mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
 import { Coin, Flag, amount, perDay } from '../ui/bits'
+import { CityLife } from '../ui/LifeCards'
 import { useGame } from '../ui/store'
 import { BuildMenu, BuiltCard, PlacingCard } from './BuildMenu'
 import type { Look } from './camera'
@@ -282,6 +283,7 @@ function CityPanel({ id, onBuild }: { id: number; onBuild: () => void }) {
           <dd>{full < 0.01 ? 'under 1%' : `${Math.min(100, Math.round(full * 100))}%`}</dd>
         </div>
       </dl>
+      <CityLife city={city} />
       {full >= 0.6 && (
         <>
           <p className="hint">{full >= 1 ? 'The area is full, so buildings get taller. Growth is slower now.' : 'The area is almost full.'}</p>

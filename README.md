@@ -8,6 +8,10 @@ Press **Build** in a city to place a railway line, station, airport, port or bri
 
 Two cities that both have a station can be joined by rail. Tap a city on the map, press **Join by rail** and choose the other city, or drag from one city to the other to draw the line yourself. The card shows the price, the passengers and the money per day. Trains arrive, stop and leave inside the cities. On the map a railway is only a line.
 
+Every city has a **score** from 0 to 100. People move to better places, so a good city grows and a bad one shrinks. Tap a city to see its score, how fast it grows and its two biggest problems. Press **Services** to build power, water, hospital, school, police, cleaning and a factory, and to make them bigger when the city grows. Drought, heat and heavy rain come with a warning 10 days before.
+
+To see 20 years with five cities in numbers: set `SHOW=1` and run `npx vitest run src/game/growth.test.ts`.
+
 ## Run it
 
 ```

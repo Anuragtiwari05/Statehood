@@ -1,4 +1,6 @@
-import { SAVE_VERSION, type Game } from './game'
+import { PEOPLE, SERVICE } from './balance'
+import { SERVICES } from './builds'
+import { SAVE_VERSION, totalPopulation, type City, type Game } from './game'
 
 export interface SaveFile {
   game: Game
@@ -35,6 +37,24 @@ export const deleteSave = () => run('readwrite', (s) => s.delete('main'))
 export async function readSave(): Promise<SaveFile | null> {
   const file = await run<SaveFile | undefined>('readonly', (s) => s.get('main'))
   if (file?.game?.version !== SAVE_VERSION) return null
-  // Saves from before the railways have none.
-  return { ...file, game: { ...file.game, railways: file.game.railways ?? [] } }
+  return { ...file, game: upgrade(file.game) }
+}
+
+/** Saves from before the city score get everything that the new rules need. */
+export function upgrade(old: Game): Game {
+  const game = { ...old, railways: old.railways ?? [] }
+  if (game.villages !== undefined) return game
+  return {
+    ...game,
+    seed: game.cities[0]?.seed ?? 1,
+    villages: Math.max(PEOPLE.villages / 10, PEOPLE.villages - totalPopulation(game)),
+    cities: game.cities.map((c) => ({ ...c, peak: c.population, placed: [...c.placed, ...gifts(c)] })),
+  }
+}
+
+/** Cities from before the services get them for free, as large as they need now. */
+function gifts(city: City) {
+  if (city.population < SERVICE.small.hospital) return []
+  const size = SERVICE.serves.findIndex((n) => n >= city.population * SERVICE.gift) + 1 || SERVICE.serves.length
+  return SERVICES.filter((k) => !city.placed.some((p) => p.kind === k)).map((kind) => ({ kind, x: 0, z: 0, turn: 0, paid: 0, size, waiting: true }))
 }
