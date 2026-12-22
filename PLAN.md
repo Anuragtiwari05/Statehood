@@ -25,7 +25,7 @@ All countries and leaders are made up.
 | Madam Zeyra | Polite on the phone, makes secret deals behind your back |
 
 ### Story phases
-1. **Independence night:** choose land, name, flag, capital, ports, government type and parliament design.
+1. **Independence night:** the country has no cities yet. Choose its name, flag, government type and parliament design, then build the first city, which becomes the capital.
 2. **First years:** railways, power, hospitals, small army.
 3. **Rivalry:** border tension, trade deals, alliances.
 4. **Crisis:** disaster, election or big war.
@@ -57,12 +57,24 @@ Build -> earn -> people ask for more -> you decide -> build again, while the nei
 
 ### The map
 - One **imaginary** continent, not a real place. Five countries are drawn on it with clear borders: yours in the middle and one for each neighbour leader.
-- It is a true 3D model with sea, rivers, plains, forest, hills and mountains.
-- Borders are straight and badly placed, because the empire drew them with a ruler. They cut rivers and run close to the port.
+- Borders are straight and badly placed, because the empire drew them with a ruler. They cut rivers and run close to the coast.
+- **Your country starts with no cities.**
 
-### Two views
-- **Country view:** see your country, or any other country, from above. Here the player chooses city sites and draws railway lines. A line is shown as a line, with no moving trains.
-- **Capital view:** zoom in to the capital. Only here does the player see real trains, ships and cars, build the train station and build up the port.
+### The game has two views
+
+**View 1: Country map (2D, opens first)**
+- A flat, beautiful drawn map, like an illustrated atlas: land, sea, rivers, mountains, forests, borders and state names. No 3D here.
+- Railways are only drawn lines. Cities are only drawn icons that get bigger with population, with name and population beside them.
+- Tap empty land and press "Build a city here". Name it and drag a circle to choose its area. The cost is shown, and bigger costs more.
+- The first city becomes the capital, marked with the player's flag.
+- Tap a city to see a small card: name, population, money per day and an "Enter" button.
+
+**View 2: Inside a city (3D, only after pressing Enter)**
+- Zoom smoothly from the map into a full 3D city, with detailed models, good light, shadows, and day and night.
+- The land matches the map: sea, river or hills in the same place.
+- Main roads are already there, with marked places for the rail line, airport and port. A port place is only marked beside water.
+- A "Back to map" button is always visible.
+- 3D loads only after Enter and is cleared from memory on exit.
 
 ### Land
 - Resources are in different places: **oil, coal, iron, water, good farmland**. No country has everything, so countries must trade or fight.
@@ -93,9 +105,18 @@ Population is a number. There are no individual people on screen. Life is shown 
 - People slowly move from weak towns to cities with jobs.
 - War, disease and disasters lower it.
 
-### Choosing city sites
-- The player picks where each new city will be developed on the country map. Good sites are flat and near water, farmland or resources.
-- Only the capital is built in detail. Other cities grow by themselves from their site, their railway links and their jobs.
+### Building a city
+- Choose the place and the size of its area on the country map. It must be on open land inside your own borders, not on mountains, not over another city.
+- A bigger area costs more to build and more each day to run, but has room for more people.
+- A new city fills quickly with settlers, then growth slows as its area fills up.
+- When the area is full, buildings get taller, or the player pays to expand.
+- Every city keeps growing while the player is on the map, in another city, or away.
+
+### Automatic, and built by the player
+- **Automatic:** small roads, houses, shops, offices, towers, parks and traffic. They grow with population, from village to big city.
+- **Built by the player:** railway stations, airport, port, and in the capital also parliament, central bank and other government buildings.
+- To build: pick from a menu, see a preview, green if allowed and red if not, rotate it, then confirm the cost.
+- Each city saves a seed and everything the player placed, so it looks the same on return, only bigger.
 
 ### City levels
 A city changes shape by itself as its population grows. New buildings rise with a short construction animation.
@@ -107,7 +128,7 @@ A city changes shape by itself as its population grows. New buildings rise with 
 | City | 100,000 to 1 million | Apartments, offices, hospital, station |
 | Metro | over 1 million | Towers, stadium, airport, highways |
 
-A railway line and a factory near a village are the main way to turn it into a city.
+A railway and a factory near a village are the main way to turn it into a city.
 
 More people means more tax, but also more need for food, hospitals, schools, power and jobs.
 
@@ -115,11 +136,11 @@ More people means more tax, but also more need for food, hospitals, schools, pow
 
 ## 5. Railways
 
-The player builds one train station, in the capital. To reach other cities, the player just draws a line to them on the country map with a finger or mouse. Moving trains are only seen in the capital. Everywhere else you see the line, and it still earns money.
+A railway can only join **two cities that both have a station**. Stations are built inside each city. The line is then drawn on the country map with a finger or mouse. On the map it is only a line. Moving trains are seen inside cities.
 
 Before building, show cost, expected passengers and expected profit per day.
 
-- **Cost per tile:** plain 20, forest 30, hill 60, mountain 150, bridge 120. The capital's station 100. Other cities need no station.
+- **Cost per tile:** plain 20, forest 30, hill 60, mountain 150, bridge 120. Each station 100.
 - **Passenger income per day between two stations:**
   `0.001 x sqrt(popA x popB) / (1 + distance / 10)`
 - **Freight income:** +25 a day for joining a resource to a factory, or a factory to a port.
@@ -135,6 +156,8 @@ A bad line can be extended or closed. Closing it makes that state angry. Lines n
 ---
 
 ## 6. Buildings
+
+The player builds the station, airport, port and government buildings by hand. The others are placed for the player when they choose to pay for them.
 
 | Building | Effect |
 |---|---|
@@ -154,7 +177,7 @@ Buildings need repairs. Without them they earn less.
 
 ## 7. Government buildings
 
-These stand in the capital as 3D landmarks. Tap one to go inside.
+The player builds these in the capital, where they stand as 3D landmarks. Tap one to go inside.
 
 | Building | What the player does there |
 |---|---|
@@ -279,7 +302,10 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 
 ## 13. Look and feel
 
-- A small living 3D world: green land, snowy peaks and blue sea. Trains, ships and cars move in the capital.
+**Country map**
+- A flat illustrated atlas: inked coast, tinted borders, drawn mountains and trees, and good lettering. Sharp at every zoom.
+
+**Inside a city**
 - **Realistic style, like a modern city-builder.** No low-poly or toy look.
 - Buildings, trees, trains and ships are real GLB models with PBR textures, at the correct real-world scale. Never boxes, cones or cylinders.
 - Natural land: blended grass, soil, rock and snow textures, dense forests, and roads that follow the land.
@@ -288,7 +314,9 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 - Day and night, with lit windows and street lights at night.
 - A tilted camera, close enough to see building details, with smooth zoom.
 - Low, Medium and High graphics settings. Phones start on Low. Target 30 fps on a phone and 60 fps on a laptop.
-- The player's flag flies on the capital and on captured land.
+
+**Everywhere**
+- The player's flag marks the capital and captured land.
 - Menus must be readable on a phone, with big buttons and short text.
 
 ---
@@ -296,7 +324,8 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 ## 14. Tech
 
 - React, TypeScript, Vite
-- Three.js through React Three Fiber and drei for the 3D map
+- Canvas 2D for the country map
+- Three.js through React Three Fiber and drei inside cities, loaded only after Enter
 - Zustand for game state
 - Vitest for testing the rules
 - Cloudflare Workers for hosting
@@ -304,7 +333,7 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 
 ### Code rules
 - Keep game rules in `src/game/` as plain TypeScript with no React or Three.js in it.
-- Keep 3D in `src/world/` and menus in `src/ui/`.
+- Keep the 2D map in `src/map/`, 3D cities in `src/world/` and menus in `src/ui/`.
 - Put every balance number in `src/game/balance.ts`.
 - Write tests for money, railway profit, population growth and time away.
 
@@ -320,12 +349,17 @@ Attacking over a small insult makes other countries stop trading. Ignoring every
 ## 15. Stages
 
 ### Stage 0: Look test
-The imaginary continent with its countries, sea, rivers and mountains, seen from above. One detailed capital with a port, ships and a moving train. Day and night.
-**Done when:** it looks good and runs smoothly on a phone.
+Done. It showed that the game needs two views, a drawn map and a realistic 3D city.
 
-### Stage 1: Land and money
-Map, resources, capital, port, drawing railways, basic buildings, population growth, city levels, daily income, time away, saving.
-**Done when:** drawing a line and watching money and a city grow feels fun.
+### Stage 1: Map, cities and money
+Built in this order, and shown after each step:
+1. The 2D map, with building and naming a city.
+2. Enter and Back, with roads and automatic growth in the 3D city.
+3. Placing the station, airport and government buildings.
+4. Joining two cities by rail and earning money from it.
+
+Saving and time away work from step 1. Resources, the port and other buildings follow.
+**Done when:** founding cities, joining them and watching money and people grow feels fun.
 
 ### Stage 2: People
 States, moods, chief ministers, demands, new state borders.

@@ -1,34 +1,125 @@
 import { create } from 'zustand'
-import { TIME } from '../game/balance'
+import { CITY, TIME } from '../game/balance'
+import { advance, foundCity, newGame, passTimeAway, type AwayReport, type Game } from '../game/game'
+import { deleteSave, readSave, writeSave } from '../game/save'
 
-export interface FlyTo {
+export interface Draft {
   x: number
   z: number
-  distance: number
-  /** Camera angle from straight down, in radians. */
-  tilt: number
+  radius: number
+  name: string
 }
 
-interface LookState {
-  speed: (typeof TIME.speeds)[number]
-  /** True when zoomed out to the country map. */
-  countryView: boolean
-  flight: FlyTo | null
-  setSpeed: (speed: LookState['speed']) => void
-  setCountryView: (on: boolean) => void
-  fly: (to: FlyTo) => void
-  land: () => void
+interface State {
+  ready: boolean
+  game: Game
+  speed: number
+  /** Empty land the player tapped. */
+  spot: { x: number; z: number } | null
+  /** The city being planned. The clock stops meanwhile. */
+  draft: Draft | null
+  selected: number | null
+  away: AwayReport | null
+  /** False when this browser does not let the game save. */
+  saving: boolean
+  /** When each new city was built, for its little landing. */
+  born: Map<number, number>
+
+  load: () => Promise<void>
+  save: () => void
+  tick: (seconds: number) => void
+  leave: () => void
+  comeBack: () => void
+  setSpeed: (speed: number) => void
+  tapLand: (x: number, z: number) => void
+  tapCity: (id: number) => void
+  clear: () => void
+  startDraft: () => void
+  changeDraft: (change: Partial<Draft>) => void
+  build: () => void
+  restart: () => void
 }
 
-export const CAPITAL_VIEW: FlyTo = { x: 8.5, z: 6, distance: 36, tilt: 0.93 }
-export const COUNTRY_VIEW: FlyTo = { x: 0, z: 3, distance: 104, tilt: 0.5 }
+/** Only tell the player about an absence that lasted at least this many seconds. */
+const WORTH_TELLING = 120
+let leftAt = 0
 
-export const useLook = create<LookState>((set) => ({
-  speed: 1,
-  countryView: false,
-  flight: null,
-  setSpeed: (speed) => set({ speed }),
-  setCountryView: (countryView) => set({ countryView }),
-  fly: (flight) => set({ flight }),
-  land: () => set({ flight: null }),
-}))
+export const useGame = create<State>((set, get) => {
+  const save = () => {
+    if (!get().ready) return
+    writeSave(get().game).then(
+      () => get().saving || set({ saving: true }),
+      () => set({ saving: false }),
+    )
+  }
+  const away = (game: Game, seconds: number) => {
+    const result = passTimeAway(game, seconds)
+    const tell = seconds >= WORTH_TELLING && game.cities.length > 0
+    return { game: result.game, ...(tell && { away: result.report }) }
+  }
+
+  return {
+    ready: false,
+    game: newGame(),
+    speed: 1,
+    spot: null,
+    draft: null,
+    selected: null,
+    away: null,
+    saving: true,
+    born: new Map(),
+
+    load: async () => {
+      if (get().ready) return
+      try {
+        const file = await readSave()
+        set({ ready: true, ...(file && away(file.game, (Date.now() - file.savedAt) / 1000)) })
+      } catch {
+        set({ ready: true, saving: false })
+      }
+    },
+    save,
+    tick: (seconds) => {
+      const { ready, speed, draft, away: report, game } = get()
+      if (!ready || !speed || draft || report) return
+      set({ game: advance(game, (seconds * speed) / TIME.secondsPerDay) })
+    },
+    leave: () => {
+      leftAt = Date.now()
+      save()
+    },
+    comeBack: () => {
+      if (leftAt && get().ready) set(away(get().game, (Date.now() - leftAt) / 1000))
+      leftAt = 0
+    },
+    setSpeed: (speed) => set({ speed }),
+    tapLand: (x, z) => set({ spot: { x, z }, selected: null }),
+    tapCity: (id) => set({ selected: id, spot: null }),
+    clear: () => set({ spot: null, selected: null, draft: null, away: null }),
+    startDraft: () => {
+      const { spot } = get()
+      if (spot) set({ draft: { ...spot, radius: CITY.startRadius, name: '' }, spot: null, selected: null })
+    },
+    changeDraft: (change) => {
+      const { draft } = get()
+      if (!draft) return
+      const next = { ...draft, ...change }
+      next.radius = Math.round(Math.min(CITY.maxRadius, Math.max(CITY.minRadius, next.radius)) * 20) / 20
+      set({ draft: next })
+    },
+    build: () => {
+      const { game, draft, born } = get()
+      const next = draft && foundCity(game, draft)
+      if (!next) return
+      const id = game.nextId
+      set({ game: next, draft: null, selected: id, born: new Map(born).set(id, performance.now()) })
+      save()
+    },
+    restart: () => {
+      deleteSave().catch(() => {})
+      set({ game: newGame(), speed: 1, spot: null, draft: null, selected: null, away: null, born: new Map() })
+    },
+  }
+})
+
+if (import.meta.env.MODE !== 'production') Object.assign(window, { statehood: useGame })

@@ -11,9 +11,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/alegreya": "^5.3.1",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/alegreya-sc": "^5.3.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "fake-indexeddb": "^6.2.9",
     "n8ao": "^2.1.2",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",

@@ -1,0 +1,303 @@
+import { useEffect, useRef } from 'react'
+import { checkSite } from '../game/game'
+import { useGame } from '../ui/store'
+import { buildAtlas, MAP_HALF, type Atlas } from './atlas'
+import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, type Screen, type View } from './draw'
+
+const MAX_SCALE = 64
+/** Fingers are less exact than a mouse. */
+const HANDLE = 30
+const TAP_MOVE = 9
+/** The page is drawn larger than the screen by this share on every side, so moving it is only a slide. */
+const MARGIN = 0.25
+const ease = (t: number) => 1 - (1 - t) ** 3
+
+/** What the buttons around the map can ask for. */
+export const mapControls = { zoom: (_factor: number) => {} }
+
+export function CountryMap({ onReady }: { onReady: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLCanvasElement>(null)
+  const top = useRef<HTMLCanvasElement>(null)
+  const ready = useRef(onReady)
+  ready.current = onReady
+
+  useEffect(() => {
+    const el = box.current!
+    const canvases = [page.current!, top.current!]
+    const [g, o] = canvases.map((c) => c.getContext('2d')!)
+    const screen: Screen = { width: 1, height: 1, ratio: 1 }
+    const view: View = { x: 0, z: 2, scale: 8 }
+    let atlas: Atlas | null = null
+    let dirtyPage = true
+    /** How the page was drawn last, and when the view last moved. */
+    const drawn: View = { x: 0, z: 0, scale: 0 }
+    const sheet: Screen = { width: 1, height: 1, ratio: 1 }
+    let movedAt = 0
+    let dirtyTop = true
+    let frame = 0
+    let stopped = false
+    const fingers = new Map<number, { x: number; y: number }>()
+    let trip: { from: View; to: View; start: number } | null = null
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const smallest = () => Math.max(screen.width, screen.height) / (2 * MAP_HALF)
+    const clampView = () => {
+      view.scale = Math.min(MAX_SCALE, Math.max(smallest(), view.scale))
+      // The map always fills the screen.
+      const mx = Math.max(0, MAP_HALF - screen.width / 2 / view.scale)
+      const mz = Math.max(0, MAP_HALF - screen.height / 2 / view.scale)
+      view.x = Math.min(mx, Math.max(-mx, view.x))
+      view.z = Math.min(mz, Math.max(-mz, view.z))
+      movedAt = performance.now()
+      dirtyTop = true
+    }
+    const zoomAt = (factor: number, px: number, py: number) => {
+      trip = null
+      const [x, z] = toMap(view, screen, px, py)
+      view.scale = Math.min(MAX_SCALE, Math.max(smallest(), view.scale * factor))
+      const [x2, z2] = toMap(view, screen, px, py)
+      view.x += x - x2
+      view.z += z - z2
+      clampView()
+    }
+    const travel = (to: View) => {
+      if (calm) {
+        Object.assign(view, to)
+        clampView()
+      } else trip = { from: { ...view }, to, start: performance.now() }
+    }
+    mapControls.zoom = (factor) => travel({ ...view, scale: view.scale * factor })
+
+    // For test scripts that need to know where a place is on the screen.
+    if (import.meta.env.MODE !== 'production') Object.assign(window, { mapPoint: (x: number, z: number) => toScreen(view, screen, x, z) })
+
+    let placed = false
+    const resize = () => {
+      const { width, height } = el.getBoundingClientRect()
+      if (!width || !height) return
+      Object.assign(screen, { width, height, ratio: Math.min(devicePixelRatio || 1, 2) })
+      Object.assign(sheet, { width: width * (1 + 2 * MARGIN), height: height * (1 + 2 * MARGIN), ratio: screen.ratio })
+      canvases.forEach((c, i) => {
+        const size = i ? screen : sheet
+        c.width = Math.round(size.width * size.ratio)
+        c.height = Math.round(size.height * size.ratio)
+        c.style.width = `${size.width}px`
+        c.style.height = `${size.height}px`
+        c.style.left = i ? '0' : `${-MARGIN * width}px`
+        c.style.top = i ? '0' : `${-MARGIN * height}px`
+      })
+      dirtyPage = true
+      // Open on the player's own country.
+      if (!placed) Object.assign(view, { x: 0, z: 2, scale: Math.min(width / 57, height / 54) })
+      placed = true
+      clampView()
+    }
+    const watcher = new ResizeObserver(resize)
+    watcher.observe(el)
+    resize()
+
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw)
+      if (!atlas) return
+      if (trip) {
+        const t = Math.min(1, (now - trip.start) / 480)
+        const k = ease(Math.max(0, t))
+        view.x = trip.from.x + (trip.to.x - trip.from.x) * k
+        view.z = trip.from.z + (trip.to.z - trip.from.z) * k
+        view.scale = trip.from.scale * (trip.to.scale / trip.from.scale) ** k
+        if (t >= 1) trip = null
+        clampView()
+      }
+      const s = useGame.getState()
+      const grown = view.scale / drawn.scale
+      const dx = (drawn.x - view.x) * view.scale
+      const dy = (drawn.z - view.z) * view.scale
+      // Slide the page while the player moves. Draw it again near its edge, or once the map is still.
+      const spareX = (sheet.width * grown - screen.width) / 2 - Math.abs(dx)
+      const spareY = (sheet.height * grown - screen.height) / 2 - Math.abs(dy)
+      const still = !trip && !fingers.size && now - movedAt > 160
+      const low = Math.min(spareX / screen.width, spareY / screen.height) < MARGIN * 0.5
+      if (dirtyPage || spareX < 0 || spareY < 0 || grown > 1.7 || (still && (grown !== 1 || low))) {
+        drawPage(g, atlas, view, sheet, s.game.cities)
+        Object.assign(drawn, view)
+        page.current!.style.transform = ''
+        dirtyPage = false
+      } else if (dx || dy || grown !== 1) {
+        page.current!.style.transform = `translate(${dx}px, ${dy}px) scale(${grown})`
+      }
+      if (dirtyTop) {
+        const d = s.draft
+        const plan = d && { x: d.x, z: d.z, radius: d.radius, ok: checkSite(s.game.cities, d.x, d.z, d.radius).ok }
+        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, selected: s.selected, spot: s.spot, plan, born: s.born, now })
+        dirtyTop = moving
+      }
+    }
+
+    const unsubscribe = useGame.subscribe((s, before) => {
+      dirtyTop = true
+      if (s.game.cities.length !== before.game.cities.length) dirtyPage = true
+      if (s.draft && !before.draft) {
+        // Come closer, and keep the circle clear of the panel.
+        const scale = Math.max(view.scale, Math.min(40, screen.width / 9))
+        const phone = screen.width < 720
+        travel({ x: s.draft.x + (phone ? 0 : -150 / scale), z: s.draft.z + (phone ? (screen.height * 0.2) / scale : 0), scale })
+      }
+    })
+
+    // Fingers and mouse
+    let mode: 'pan' | 'size' | 'move' | null = null
+    let travelled = 0
+    let pinch = 0
+    let grab = [0, 0]
+    const at = (e: PointerEvent | WheelEvent) => {
+      const r = el.getBoundingClientRect()
+      return { x: e.clientX - r.left, y: e.clientY - r.top }
+    }
+    const what = (x: number, y: number, touch: boolean) => {
+      const { draft } = useGame.getState()
+      if (!draft) return 'pan'
+      const [cx, cy] = toScreen(view, screen, draft.x, draft.z)
+      const r = draft.radius * view.scale
+      const reach = touch ? HANDLE : 20
+      if (Math.hypot(x - cx - r, y - cy) < reach || Math.abs(Math.hypot(x - cx, y - cy) - r) < reach * 0.4) return 'size'
+      return Math.hypot(x - cx, y - cy) < r ? 'move' : 'pan'
+    }
+    const down = (e: PointerEvent) => {
+      if (e.button > 0) return
+      const p = at(e)
+      el.setPointerCapture(e.pointerId)
+      fingers.set(e.pointerId, p)
+      trip = null
+      if (fingers.size === 1) {
+        travelled = 0
+        mode = what(p.x, p.y, e.pointerType !== 'mouse')
+        const { draft } = useGame.getState()
+        if (draft) {
+          const [cx, cy] = toScreen(view, screen, draft.x, draft.z)
+          grab = mode === 'size' ? [Math.hypot(p.x - cx, p.y - cy) - draft.radius * view.scale, 0] : [p.x - cx, p.y - cy]
+        }
+      } else {
+        mode = 'pan'
+        travelled = 99
+        const [a, b] = [...fingers.values()]
+        pinch = Math.hypot(a.x - b.x, a.y - b.y)
+      }
+    }
+    const move = (e: PointerEvent) => {
+      const p = at(e)
+      const old = fingers.get(e.pointerId)
+      if (!old) {
+        if (e.pointerType === 'mouse') {
+          const w = what(p.x, p.y, false)
+          el.style.cursor = w === 'size' ? 'ew-resize' : w === 'move' ? 'move' : ''
+        }
+        return
+      }
+      fingers.set(e.pointerId, p)
+      travelled += Math.hypot(p.x - old.x, p.y - old.y)
+      const { draft, changeDraft } = useGame.getState()
+      if (fingers.size >= 2) {
+        const [a, b] = [...fingers.values()]
+        const now = Math.hypot(a.x - b.x, a.y - b.y)
+        view.x -= (p.x - old.x) / 2 / view.scale
+        view.z -= (p.y - old.y) / 2 / view.scale
+        if (pinch > 0) zoomAt(now / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2)
+        pinch = now
+      } else if (mode === 'size' && draft) {
+        const [cx, cy] = toScreen(view, screen, draft.x, draft.z)
+        changeDraft({ radius: (Math.hypot(p.x - cx, p.y - cy) - grab[0]) / view.scale })
+      } else if (mode === 'move' && draft) {
+        const [x, z] = toMap(view, screen, p.x - grab[0], p.y - grab[1])
+        changeDraft({ x, z })
+      } else if (travelled > TAP_MOVE) {
+        view.x -= (p.x - old.x) / view.scale
+        view.z -= (p.y - old.y) / view.scale
+        clampView()
+      }
+    }
+    const up = (e: PointerEvent) => {
+      const p = at(e)
+      if (!fingers.delete(e.pointerId)) return
+      if (fingers.size || e.type === 'pointercancel' || travelled > TAP_MOVE) return
+      const s = useGame.getState()
+      const [x, z] = toMap(view, screen, p.x, p.y)
+      if (s.draft) {
+        if (mode === 'pan') s.changeDraft({ x, z })
+        return
+      }
+      const hit = s.game.cities.find((c) => {
+        const [cx, cy] = toScreen(view, screen, c.x, c.z)
+        const w = Math.max(44, iconWidth(view, c.population))
+        return Math.hypot(p.x - cx, p.y - cy) < c.radius * view.scale || (Math.abs(p.x - cx) < w / 2 && p.y < cy + 14 && p.y > cy - w)
+      })
+      if (hit) s.tapCity(hit.id)
+      else s.tapLand(x, z)
+    }
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const p = at(e)
+      zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : 0.0016)), p.x, p.y)
+    }
+    const key = (e: KeyboardEvent) => {
+      const step = 90 / view.scale
+      const moves: Record<string, () => void> = {
+        ArrowLeft: () => (view.x -= step),
+        ArrowRight: () => (view.x += step),
+        ArrowUp: () => (view.z -= step),
+        ArrowDown: () => (view.z += step),
+        '+': () => zoomAt(1.25, screen.width / 2, screen.height / 2),
+        '=': () => zoomAt(1.25, screen.width / 2, screen.height / 2),
+        '-': () => zoomAt(0.8, screen.width / 2, screen.height / 2),
+        Enter: () => {
+          const s = useGame.getState()
+          if (!s.draft) s.tapLand(view.x, view.z)
+        },
+      }
+      const run = moves[e.key]
+      if (!run) return
+      e.preventDefault()
+      trip = null
+      run()
+      clampView()
+    }
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+    el.addEventListener('wheel', wheel, { passive: false })
+    el.addEventListener('keydown', key)
+
+    const start = async () => {
+      await Promise.all([...MAP_FONTS.map((f) => document.fonts.load(f)), new Promise((r) => setTimeout(r, 30))]).catch(() => {})
+      if (stopped) return
+      atlas = buildAtlas()
+      dirtyPage = dirtyTop = true
+      frame = requestAnimationFrame((now) => {
+        draw(now)
+        ready.current()
+      })
+    }
+    start()
+
+    return () => {
+      stopped = true
+      cancelAnimationFrame(frame)
+      watcher.disconnect()
+      unsubscribe()
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      el.removeEventListener('wheel', wheel)
+      el.removeEventListener('keydown', key)
+    }
+  }, [])
+
+  return (
+    <div ref={box} className="map" tabIndex={0} role="application" aria-label="Map of the country. Arrow keys move it, plus and minus zoom, Enter picks the middle of the screen.">
+      <canvas ref={page} />
+      <canvas ref={top} />
+    </div>
+  )
+}

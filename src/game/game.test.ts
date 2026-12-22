@@ -1,157 +1,208 @@
+import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { LAND, TRAIN } from './balance'
-import { clockText, nightAmount, stepTimeOfDay, sunHeight } from './clock'
-import { COUNTRIES, countryAt } from './countries'
-import { makePath, pointAt } from './path'
+import { CITY, LAND, MONEY, TIME } from './balance'
+import { COUNTRIES, regionAt, STATES } from './countries'
 import {
-  CITY, PORT, RAIL, RAIL_HEIGHT, RIVERS, SHIP_LANE, STATION, TOWNS, TRAIN_LOOP, VISIBLE_LINE, groundHeight, isBridge,
-} from './terrain'
-import { stepTrain, type TrainState } from './train'
+  advance, areaKm2, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, dateText, foundCity, newGame, passTimeAway,
+  siteFeatures, totalPopulation, type Game,
+} from './game'
+import { coastDistance, landHeight, NEIGHBOUR_TOWNS, RIVERS } from './land'
+import { deleteSave, readSave, writeSave } from './save'
+
+const site = { x: 8, z: 4, radius: 1.5, name: 'Aldern' }
+const withCity = () => foundCity(newGame(), site) as Game
 
 describe('land', () => {
-  it('is the same every time', () => {
-    expect(groundHeight(-12.3, -15.1)).toBe(groundHeight(-12.3, -15.1))
-  })
-
   it('is a continent with sea all round and high mountains', () => {
     const e = LAND.halfSize
     for (let a = -e; a <= e; a += 4) {
-      for (const [x, z] of [[a, -e], [a, e], [-e, a], [e, a]]) expect(groundHeight(x, z)).toBeLessThan(-0.7)
+      for (const [x, z] of [[a, -e], [a, e], [-e, a], [e, a]]) expect(coastDistance(x, z)).toBeLessThan(0)
     }
     let peak = 0
-    for (let x = -e; x <= e; x += 1.5) for (let z = -e; z <= e; z += 1.5) peak = Math.max(peak, groundHeight(x, z))
+    for (let x = -e; x <= e; x += 1.5) for (let z = -e; z <= e; z += 1.5) peak = Math.max(peak, landHeight(x, z))
     expect(peak).toBeGreaterThan(6)
   })
 
-  it('gives the capital flat dry ground', () => {
-    for (let a = 0; a < 6.3; a += 0.3) {
-      for (const r of [0, 2, 4, 5]) {
-        expect(groundHeight(CITY.x + Math.cos(a) * r, CITY.z + Math.sin(a) * r)).toBeCloseTo(0.7, 1)
+  it('agrees with itself about where the coast is', () => {
+    for (let x = -80; x <= 80; x += 3) {
+      for (let z = -80; z <= 80; z += 3) {
+        const coast = coastDistance(x, z)
+        if (Math.abs(coast) > 0.3) expect(landHeight(x, z) > 0).toBe(coast > 0)
       }
     }
   })
 
-  it('puts the port between land and open water', () => {
-    expect(groundHeight(PORT.x - 2.5, PORT.z)).toBeGreaterThan(0.3)
-    expect(groundHeight(PORT.x + 5, PORT.z)).toBeLessThan(-0.5)
-  })
-})
-
-describe('ships', () => {
-  it('always sail over water', () => {
-    for (const p of SHIP_LANE.points) {
-      expect(groundHeight(p.x, p.z)).toBeLessThan(-0.5)
-      // The lighthouse pier ends at x 22.8.
-      if (Math.abs(p.z - 14.4) < 1.5) expect(p.x).toBeGreaterThan(24)
-    }
-  })
-})
-
-describe('countries', () => {
-  it('puts every town on dry land in its own country', () => {
-    for (const t of TOWNS) {
-      expect(countryAt(t.x, t.z).index, t.name).toBe(t.country)
-      expect(groundHeight(t.x, t.z), t.name).toBeGreaterThan(0.5)
+  it('puts neighbour cities on dry land in their own country', () => {
+    for (const t of NEIGHBOUR_TOWNS) {
+      expect(regionAt(COUNTRIES, t.x, t.z), t.name).toBe(t.country)
+      expect(landHeight(t.x, t.z), t.name).toBeGreaterThan(0.5)
     }
   })
 
-  it('gives every country a good share of the land', () => {
+  it('gives every country and every state land, and the player a coast', () => {
     const share = COUNTRIES.map(() => 0)
-    let land = 0
+    const states = STATES.map(() => 0)
+    let shore = 0
     for (let x = -88; x <= 88; x += 2) {
       for (let z = -88; z <= 88; z += 2) {
-        if (groundHeight(x, z) < 0) continue
-        land++
-        share[countryAt(x, z).index]++
+        const coast = coastDistance(x, z)
+        if (coast < 0) continue
+        const c = regionAt(COUNTRIES, x, z)
+        share[c]++
+        if (c === 0) {
+          states[regionAt(STATES, x, z)]++
+          if (coast < 2) shore++
+        }
       }
     }
+    const land = share.reduce((a, b) => a + b)
     for (const s of share) expect(s / land).toBeGreaterThan(0.1)
-  })
-
-  it('makes the capital, port and first river contested ground', () => {
-    expect(countryAt(CITY.x, CITY.z).index).toBe(0)
-    expect(countryAt(PORT.x, PORT.z)).toMatchObject({ index: 0 })
-    expect(countryAt(PORT.x, PORT.z).border).toBeLessThan(10)
-    expect(new Set(RIVERS[0].points.map((p) => countryAt(p.x, p.z).index)).size).toBeGreaterThan(1)
+    for (const s of states) expect(s).toBeGreaterThan(40)
+    expect(shore).toBeGreaterThan(8)
+    expect(new Set(RIVERS[0].points.map((p) => regionAt(COUNTRIES, p.x, p.z))).size).toBeGreaterThan(1)
   })
 })
 
-describe('railway', () => {
-  it('joins two towns to the capital', () => {
-    for (const [s, town] of [[0, TOWNS[0]], [RAIL.length, TOWNS[1]]] as const) {
-      const end = pointAt(RAIL, s)
-      expect(Math.hypot(end.x - town.x, end.z - town.z)).toBeLessThan(3)
-    }
-    expect(VISIBLE_LINE.start).toBeLessThan(STATION.s)
-    expect(VISIBLE_LINE.end).toBeGreaterThan(STATION.s)
+describe('choosing a site', () => {
+  const reason = (x: number, z: number, radius = 1) => {
+    const check = checkSite([], x, z, radius)
+    return check.ok ? '' : check.reason
+  }
+
+  it('allows open land in the player country', () => {
+    expect(checkSite([], site.x, site.z, site.radius).ok).toBe(true)
   })
 
-  it('stays above water, is never steep and matches the ground', () => {
-    for (let i = 0; i < RAIL_HEIGHT.length - 1; i++) {
-      expect(RAIL_HEIGHT[i]).toBeGreaterThan(0.6)
-      expect(Math.abs(RAIL_HEIGHT[i + 1] - RAIL_HEIGHT[i]) / RAIL.step).toBeLessThan(0.2)
-      const p = RAIL.points[i]
-      const ground = groundHeight(p.x, p.z)
-      expect(ground).toBeLessThan(RAIL_HEIGHT[i])
-      if (!isBridge(i)) expect(ground).toBeGreaterThan(RAIL_HEIGHT[i] - 0.6)
-    }
+  it('refuses sea, neighbours, mountains, rivers and borders, and says why', () => {
+    expect(reason(30, 20)).toContain('water')
+    expect(reason(-48, 2)).toContain('Tolmere')
+    expect(reason(-7, -17)).toContain('mountain')
+    expect(reason(-7.5, 11)).toContain('river')
+    let x = 8
+    while (regionAt(COUNTRIES, x + 0.3, -4) === 0) x += 0.1
+    expect(reason(x - 0.2, -4, 2)).toContain('border')
   })
 
-  it('crosses the river once', () => {
-    let crossings = 0
-    for (let i = 0; i < RAIL.points.length - 1; i++) if (isBridge(i) && !isBridge(i + 1)) crossings++
-    expect(crossings).toBe(1)
+  it('refuses a site on top of another city', () => {
+    const game = withCity()
+    const check = checkSite(game.cities, site.x + 2, site.z, 1)
+    expect(check).toEqual({ ok: false, reason: 'Too close to Aldern.' })
   })
-})
 
-describe('train', () => {
-  const stops = [STATION.s - VISIBLE_LINE.start]
-
-  it('stops at the capital and never goes too fast', () => {
-    let train: TrainState = { s: 0.5, speed: 0, waiting: 0 }
-    let arrivals = 0
-    for (let t = 0; t < 120; t += 0.1) {
-      const before = train.waiting
-      train = stepTrain(train, 0.1, stops, TRAIN_LOOP)
-      expect(train.speed).toBeLessThanOrEqual(TRAIN.maxSpeed)
-      if (train.waiting > 0 && before === 0) {
-        arrivals++
-        expect(train.s).toBe(stops[0])
+  it('leaves the player many places to choose from', () => {
+    let good = 0
+    let all = 0
+    for (let x = -26; x <= 26; x += 1.5) {
+      for (let z = -20; z <= 26; z += 1.5) {
+        if (regionAt(COUNTRIES, x, z) !== 0 || coastDistance(x, z) < 0) continue
+        all++
+        if (checkSite([], x, z, CITY.minRadius).ok) good++
       }
     }
-    expect(arrivals).toBeGreaterThan(2)
+    expect(good / all).toBeGreaterThan(0.55)
   })
 
-  it('waits at the platform, then leaves', () => {
-    const parked = { s: stops[0], speed: 0, waiting: TRAIN.stationStopSeconds }
-    expect(stepTrain(parked, 1, stops, TRAIN_LOOP).s).toBe(stops[0])
-    expect(stepTrain(parked, 7, stops, TRAIN_LOOP).s).not.toBe(stops[0])
-  })
-
-  it('does not move when no time passes', () => {
-    const train = { s: 3, speed: 1, waiting: 0 }
-    expect(stepTrain(train, 0, stops, TRAIN_LOOP)).toEqual(train)
-  })
-})
-
-describe('day and night', () => {
-  it('has a high sun at noon and full night at midnight', () => {
-    expect(sunHeight(0.5)).toBeCloseTo(1)
-    expect(nightAmount(0.5)).toBe(0)
-    expect(nightAmount(0)).toBe(1)
-  })
-
-  it('wraps at midnight and stops when paused', () => {
-    expect(stepTimeOfDay(0.999, 12, 1)).toBeCloseTo(0.099)
-    expect(stepTimeOfDay(0.4, 12, 0)).toBe(0.4)
-    expect(clockText(0.75)).toBe('18:00')
+  it('finds coast sites where a port will be possible', () => {
+    let coastal = 0
+    for (let x = 10; x <= 26; x += 0.7) {
+      for (let z = 4; z <= 34; z += 0.7) {
+        if (checkSite([], x, z, 1.5).ok && siteFeatures(x, z, 1.5).coast) coastal++
+      }
+    }
+    expect(coastal).toBeGreaterThan(5)
   })
 })
 
-describe('paths', () => {
-  it('starts and ends open paths on their end points', () => {
-    const p = makePath([[0, 0], [4, 0], [8, 3]], false)
-    expect(p.points[0]).toEqual({ x: 0, z: 0 })
-    expect(p.points[p.points.length - 1].x).toBeCloseTo(8)
+describe('building a city', () => {
+  it('starts with none', () => {
+    expect(newGame().cities).toHaveLength(0)
+  })
+
+  it('takes the money and makes the first city the capital', () => {
+    const one = withCity()
+    expect(one.money).toBe(MONEY.start - cityCost(site.radius))
+    expect(one.cities[0]).toMatchObject({ name: 'Aldern', capital: true, population: CITY.startPopulation })
+    const two = foundCity({ ...one, money: 5000 }, { ...site, x: -14, z: 6, name: 'Brena' })!
+    expect(two.cities.map((c) => c.capital)).toEqual([true, false])
+    expect(two.cities[0].seed).not.toBe(two.cities[1].seed)
+  })
+
+  it('costs more for a bigger area, and the start money buys any first city', () => {
+    expect(cityCost(2)).toBeGreaterThan(cityCost(1))
+    expect(cityCost(CITY.maxRadius)).toBeLessThanOrEqual(MONEY.start)
+  })
+
+  it('refuses no name, a used name, too little money and a bad size', () => {
+    expect(foundCity(newGame(), { ...site, name: '   ' })).toBeNull()
+    expect(foundCity({ ...newGame(), money: 10 }, site)).toBeNull()
+    expect(foundCity(newGame(), { ...site, radius: 50 })).toBeNull()
+    expect(foundCity({ ...withCity(), money: 5000 }, { ...site, x: -14, z: 6, name: 'aldern' })).toBeNull()
+  })
+})
+
+describe('time and money', () => {
+  it('grows a village into a town in a sensible time, and never past its area', () => {
+    const start = withCity()
+    const minutes = (days: number) => (days * TIME.secondsPerDay) / 60
+    let game = start
+    let days = 0
+    while (cityLevel(game.cities[0].population) < 1) {
+      game = advance(game, 1)
+      days++
+    }
+    expect(minutes(days)).toBeGreaterThan(4)
+    expect(minutes(days)).toBeLessThan(25)
+    const old = advance(start, 40_000).cities[0]
+    expect(old.population).toBeLessThanOrEqual(cityCapacity(old.radius))
+    expect(old.population).toBeGreaterThan(cityCapacity(old.radius) * 0.9)
+  })
+
+  it('gives the same result in small and large steps', () => {
+    let small = withCity()
+    for (let i = 0; i < 300; i++) small = advance(small, 0.1)
+    const large = advance(withCity(), 30)
+    expect(small.cities[0].population / large.cities[0].population).toBeCloseTo(1, 1)
+    expect(small.day).toBeCloseTo(30)
+  })
+
+  it('can lose money when the area is too big for its people', () => {
+    expect(cityIncome({ population: 1200, radius: 3 })).toBeLessThan(0)
+    expect(cityIncome({ population: 1200, radius: 1 })).toBeGreaterThan(0)
+  })
+
+  it('stands still while paused', () => {
+    const game = withCity()
+    expect(advance(game, 0)).toBe(game)
+  })
+
+  it('keeps running while away, slower, and adds up', () => {
+    const start = withCity()
+    const { game, report } = passTimeAway(start, 8 * 3600)
+    expect(report.days).toBeCloseTo(48)
+    expect(report.people).toBeCloseTo(totalPopulation(game) - totalPopulation(start))
+    expect(game.money - start.money).toBeCloseTo(report.earned - report.spent)
+    expect(passTimeAway(start, -500).report.days).toBe(0)
+  })
+
+  it('writes dates and levels', () => {
+    expect(dateText(0)).toBe('Year 1, day 1')
+    expect(dateText(TIME.daysPerYear + 4.7)).toBe('Year 2, day 5')
+    expect([1200, 10_000, 250_000, 2_000_000].map(cityLevel)).toEqual([0, 1, 2, 3])
+    expect(areaKm2(1)).toBeCloseTo(12.57, 1)
+  })
+})
+
+describe('saving', () => {
+  it('brings back the same cities and seeds', async () => {
+    const game = withCity()
+    await writeSave(game, 123)
+    expect(await readSave()).toEqual({ game, savedAt: 123 })
+    await deleteSave()
+    expect(await readSave()).toBeNull()
+  })
+
+  it('ignores a save from another version', async () => {
+    await writeSave({ ...withCity(), version: 99 })
+    expect(await readSave()).toBeNull()
   })
 })
