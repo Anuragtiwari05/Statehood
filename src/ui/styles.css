@@ -207,7 +207,8 @@ button.score { border: 0; border-radius: 0; }
 .history li { display: grid; gap: 1px; padding: 6px 0 7px 12px; border-left: 3px solid var(--rule); }
 .history .good { border-color: var(--good); }
 .history .bad { border-color: var(--bad); }
-.hall { width: 100%; max-height: 270px; }
+/* The box around the picture keeps its height. Alone in the list it would shrink to nothing. */
+.hall svg { display: block; width: 100%; max-height: 270px; }
 .seats { display: flex; justify-content: center; gap: 26px; font-weight: 700; }
 .seats span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; background: #1f7f86; }
 .seats .other::before { background: #c8573d; }
@@ -300,6 +301,9 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
 .building { position: fixed; left: 50%; top: 58%; width: min(260px, 70vw); translate: -50% 0; display: grid; gap: 10px; padding: 12px 16px 14px; text-align: center; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 8px; }
 .track { height: 7px; border-radius: 4px; background: var(--rule); overflow: hidden; }
 .track i { display: block; height: 100%; background: var(--sea); transform-origin: left; transition: transform 0.25s; }
+.only-looking :is(.bar, .zoom, .back, .notes, .card, .graphics, .tags, .spots, .floors, .dock, .panel) { visibility: hidden; }
+.looking { position: fixed; z-index: 4; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); translate: -50% 0; margin: 0; padding: 7px 16px; border-radius: 20px; background: rgb(24 44 54 / 0.82); color: #fdf4da; white-space: nowrap; pointer-events: none; animation: looking 3.4s forwards; }
+@keyframes looking { 0%, 75% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .back { position: fixed; z-index: 2; left: max(16px, env(safe-area-inset-left)); top: calc(74px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; background: var(--paper); }
 .back:hover:not(:disabled) { background: #f2ead5; }
 .inside.card { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); width: 300px; gap: 9px; padding: 13px 16px 15px; }
