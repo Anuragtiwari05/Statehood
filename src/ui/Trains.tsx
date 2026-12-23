@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { TIMETABLE } from '../game/balance'
+import type { Flight } from '../game/airport'
 import type { Game } from '../game/game'
 import { changeTrain, clockText, railMoney, routeText, startTrain, stopTrain, trainsAt, ways, whyNoTrain, type Departure, type Train } from '../game/timetable'
 import { amount, Close } from './bits'
@@ -38,6 +39,33 @@ function Row({ game, train, id }: { game: Game; train: Train; id: number }) {
 }
 
 /** The player's timetable: which trains run from this city, on which way and how often. */
+/** The next flights, and where planes from here can go. */
+export function FlightsCard({ city, next, onClose }: { city: string; next: Flight[]; onClose: () => void }) {
+  return (
+    <section className="card inside trains" aria-label="Flights">
+      <Close onClick={onClose} />
+      <h2>Flights from {city}</h2>
+      <table>
+        <caption>Next flights</caption>
+        <tbody>
+          {next.slice(0, 7).map((f, n) => (
+            <tr key={`${f.number}-${n}`}>
+              <td>{clockText(f.leave)}</td>
+              <td>
+                {f.to} <small>{f.number}</small>
+              </td>
+              <td>
+                <small>Gate</small> {f.gate}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>Planes fly to your cities with an airport, and to neighbours who are not at war with you. A bigger airport has more flights. Level 4 also flies to far countries.</p>
+    </section>
+  )
+}
+
 export function TrainsCard({ id, next, onClose }: { id: number; next?: Departure[]; onClose: () => void }) {
   const game = useGame((s) => s.game)
   const [adding, setAdding] = useState(false)

@@ -50,6 +50,8 @@ const LIST = {
   plant: { tris: 2000, texture: 512 },
   CoffeeCart_01: { tris: 6000 }, wall_clock: { scale: 1.8, tris: 1200, texture: 256 }, security_camera_01: { tris: 900, texture: 256 }, planter_box_01: { scale: 1.5, tris: 900, texture: 512 },
   hanging_industrial_lamp: { hang: true, scale: 1.3, tris: 900, texture: 256 }, outdoor_table_chair_set_01: { tris: 1500, texture: 512 }, standing_chalkboard_01: { tris: 800, texture: 256 },
+  // The airport.
+  airbench: { scale: 0.3, tris: 620, texture: 256 }, trolley: { scale: 0.0198, tris: 3600, texture: 256, colors: true }, catering: { tris: 3600, texture: 512 }, bagcart: { scale: 0.073, tris: 900, texture: 512 },
   korean_fire_extinguisher_01: { tris: 900, texture: 256 }, wooden_display_shelves_01: { tris: 1500, texture: 512 }, WetFloorSign_01: { texture: 256 },
 }
 /** Pictures for walls, floors and cloth: file name, size, and whether the game gives them their colour. */

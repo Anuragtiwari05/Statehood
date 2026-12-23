@@ -52,8 +52,9 @@ interface State {
   site: string | null
   /** The leader on the phone. */
   call: number | null
-  /** The city whose station the player is in. */
+  /** The city whose station or airport the player is in, and which of the two. */
   station: number | null
+  hall: 'station' | 'airport'
   /** The government room that is open. The clock stops meanwhile. */
   room: Room | null
   /** The city that is open in 3D. */
@@ -87,7 +88,7 @@ interface State {
   expand: (id: number) => void
   setPlacing: (placing: boolean) => void
   setBare: (bare: boolean) => void
-  openStation: (city: number | null) => void
+  openStation: (city: number | null, hall?: 'station' | 'airport') => void
   /** True when it is built and paid. */
   place: (id: number, placed: Placed, cost: number) => boolean
   remove: (id: number, placed: Placed) => void
@@ -159,6 +160,7 @@ export const useGame = create<State>((set, get) => {
     call: null,
     room: null,
     station: null,
+    hall: 'station',
     inside: null,
     placing: false,
     bare: false,
@@ -287,7 +289,7 @@ export const useGame = create<State>((set, get) => {
     },
     setPlacing: (placing) => set({ placing }),
     setBare: (bare) => set({ bare }),
-    openStation: (station) => set({ station }),
+    openStation: (station, hall = 'station') => set({ station, hall }),
     place: (id, placed, cost) => {
       let next = placeBuilding(get().game, id, placed, cost)
       if (!next) return false

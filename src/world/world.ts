@@ -16,7 +16,7 @@ import { Library, type Model } from './library'
 import { builtMaterials, buildingMaterial, farBuildingMaterial, farTreeMaterial, frameMaterial, groundMaterial, leafMaterial, markMaterial, padMaterial, railMaterial, roadMaterial, shared, siteMaterial, trainMaterial, waterMaterial } from './materials'
 import { QUALITY, type Quality, type Settings } from './quality'
 import { freeTest, wildTrees, woods } from './scatter'
-import { flightAt, isFrame, modelsOf, piecesOf, siteTrees, type Piece } from './sites'
+import { flightsAt, isFrame, modelsOf, piecesOf, siteTrees, type Piece } from './sites'
 import { clockTimes, shortestWay, Sky } from './sky'
 import { Traffic } from './traffic'
 import { Trains, type Link } from './trains'
@@ -85,7 +85,7 @@ export class CityWorld {
   private pieces: (Piece & Standing)[] = []
   /** Platforms, roofs and bridges that are made in code. */
   private bodies: { body: Body; group: THREE.Group; born: number }[] = []
-  private plane: THREE.Group | null = null
+  private planes: THREE.Group[] = []
   private lands: THREE.Mesh[] = []
   private sites!: THREE.Mesh
   private rail!: THREE.Mesh
@@ -492,15 +492,18 @@ export class CityWorld {
     this.sites.geometry.dispose()
     this.sites.geometry = siteGeometry(land, plan.sites)
     this.sites.visible = plan.sites.length > 0
-    if (this.plane) this.scene.remove(this.plane)
-    this.plane = null
-    if (plan.sites.some((s) => s.kind === 'airport')) {
-      const model = this.library.get('plane')!
-      this.plane = new THREE.Group()
-      this.plane.matrixAutoUpdate = false
-      for (const p of model.lods[0]) this.plane.add(new THREE.Mesh(p.geometry, this.frameCover(p.map, model.gain)))
-      this.scene.add(this.plane)
-    }
+    for (const p of this.planes) this.scene.remove(p)
+    const airport = plan.sites.find((s) => s.kind === 'airport')
+    const plane = airport && this.library.get('plane')
+    this.planes = plane
+      ? flightsAt(airport.placed, land, 0).map(() => {
+          const group = new THREE.Group()
+          group.matrixAutoUpdate = false
+          for (const p of plane.lods[0]) group.add(new THREE.Mesh(p.geometry, this.frameCover(p.map, plane.gain)))
+          this.scene.add(group)
+          return group
+        })
+      : []
   }
 
   /** Put up everything that is made in code. What did not change stays. */
@@ -546,12 +549,15 @@ export class CityWorld {
 
   private fly() {
     const airport = this.plan.sites.find((s) => s.kind === 'airport')
-    if (!this.plane || !airport) return
-    const at = flightAt(airport.placed, this.land, shared.time.value)
-    this.plane.visible = !!at
-    if (!at) return
-    this.plane.matrix.makeRotationY(at.turn).multiply(new THREE.Matrix4().makeRotationX(-at.tilt)).setPosition(at.x, at.y, at.z)
-    this.plane.matrixWorldNeedsUpdate = true
+    if (!this.planes.length || !airport) return
+    flightsAt(airport.placed, this.land, shared.time.value).forEach((at, n) => {
+      const plane = this.planes[n]
+      if (!plane) return
+      plane.visible = !!at
+      if (!at) return
+      plane.matrix.makeRotationY(at.turn).multiply(new THREE.Matrix4().makeRotationX(-at.tilt)).setPosition(at.x, at.y, at.z)
+      plane.matrixWorldNeedsUpdate = true
+    })
   }
 
   private placeLamps(growth: Growth) {

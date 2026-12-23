@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { BUILDS, type Kind } from '../game/builds'
+import { AIRPORT } from '../game/balance'
+import { BUILDS, grownTo, sizeOf, type Kind } from '../game/builds'
 import { PORT_HEIGHT, type Relief } from '../game/cityLand'
 import { TRACK_OFF, type RailPath, type Shape } from '../game/cityLines'
 import type { Growth, Plan, Quarter, Road, Site } from '../game/cityPlan'
@@ -201,7 +202,7 @@ export function padGeometry(land: Relief, plan: Plan, ground: Growth['ground'], 
 /** Height of the flat ground under something the player built. */
 export const siteLevel = (p: Placed, land: Relief) => (p.kind === 'port' ? PORT_HEIGHT : land.height(p.x, p.z)) + 0.24
 
-const GROUND = { airport: 0, port: 1, station: 2, parliament: 4, office: 4, court: 4, hospital: 4, school: 4 } as Partial<Record<Kind, number>>
+const GROUND = { port: 1, station: 2, parliament: 4, office: 4, court: 4, hospital: 4, school: 4 } as Partial<Record<Kind, number>>
 
 /** The ground of everything the player built: paving, runway, quay or lawn, with walls down into the earth or water. */
 export function siteGeometry(land: Relief, sites: Site[]) {
@@ -210,7 +211,9 @@ export function siteGeometry(land: Relief, sites: Site[]) {
     const [w, d] = BUILDS[kind].size!
     const [c, s] = [Math.cos(placed.turn), Math.sin(placed.turn)]
     const y = siteLevel(placed, land)
-    const what = GROUND[kind] ?? 3
+    // The ground of an airport also needs its level, and whether people build there.
+    const what = kind === 'airport' ? sizeOf(placed) / 10 + (placed.upgrade ? 0.05 : 0) : (GROUND[kind] ?? 3)
+    const { behind, right } = kind === 'airport' ? AIRPORT.levels[grownTo(placed) - 1] : { behind: 0, right: 0 }
     const point = (p: number, q: number, height: number, n: [number, number, number]) => {
       position.push(placed.x + p * c + q * s, height, placed.z - p * s + q * c)
       normal.push(n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c)
@@ -221,9 +224,10 @@ export function siteGeometry(land: Relief, sites: Site[]) {
     const quad = (a: number, b: number, e: number, f: number) => index.push(a, b, e, a, e, f)
     const [x, z] = [w / 2, d / 2]
     const up: [number, number, number] = [0, 1, 0]
-    quad(point(-x, z, y, up), point(x, z, y, up), point(x, -z, y, up), point(-x, -z, y, up))
+    const [r, b] = [x + right, -z - behind]
+    quad(point(-x, z, y, up), point(r, z, y, up), point(r, b, y, up), point(-x, b, y, up))
     const low = y - (kind === 'port' ? 12 : 5)
-    for (const [ax, az, bx, bz, nx, nz] of [[-x, z, x, z, 0, 1], [x, z, x, -z, 1, 0], [x, -z, -x, -z, 0, -1], [-x, -z, -x, z, -1, 0]]) {
+    for (const [ax, az, bx, bz, nx, nz] of [[-x, z, r, z, 0, 1], [r, z, r, b, 1, 0], [r, b, -x, b, 0, -1], [-x, b, -x, z, -1, 0]]) {
       // Low edges get the same light as the ground beside them.
       const n: [number, number, number] = kind === 'port' ? [nx, 0, nz] : [0, 1, 0]
       quad(point(ax, az, low, n), point(bx, bz, low, n), point(bx, bz, y, n), point(ax, az, y, n))

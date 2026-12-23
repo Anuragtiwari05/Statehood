@@ -143,6 +143,17 @@ Things from [Poly Haven](https://polyhaven.com), [CC0](https://creativecommons.o
 
 Floors, stones and roofs from [Poly Haven](https://polyhaven.com), CC0: [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06), [square_concrete_pavers](https://polyhaven.com/a/square_concrete_pavers), [terrazzo_tiles](https://polyhaven.com/a/terrazzo_tiles), [bicolour_gravel](https://polyhaven.com/a/bicolour_gravel), [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02), [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008).
 
+## Inside the airport
+
+From [Sketchfab](https://sketchfab.com), [CC Attribution](https://creativecommons.org/licenses/by/4.0/). Made smaller by `tools/build-rooms.mjs`. Everything else is from the railway station and the city. The hall, counters, bag scanners, jet bridges and boards are built in code.
+
+| File | Model | Author |
+|---|---|---|
+| `airbench` | [Sci-Fi Bench Seats](https://sketchfab.com/3d-models/29a320f329ef4022a5302742e57d5eeb) | dylanheyes |
+| `bagcart` | [Airport baggage equipment (cart) lowpoly](https://sketchfab.com/3d-models/7ae8444bb5044376a04ee7bb0664ff39) | propmaker1 |
+| `catering` | [Airport Catering Truck](https://sketchfab.com/3d-models/289f4e2cfa3f4722b0476b1fc37681d8) | rwy00 |
+| `trolley` | [Airport Luggage Cart](https://sketchfab.com/3d-models/d603df609698459a98d797b5a7618845) | Dayvable |
+
 ## Ground pictures and skies
 
 From [Poly Haven](https://polyhaven.com), [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (free for any use): [leafy_grass](https://polyhaven.com/a/leafy_grass), [forest_ground_04](https://polyhaven.com/a/forest_ground_04), [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02), [coast_sand_01](https://polyhaven.com/a/coast_sand_01), [clean_asphalt](https://polyhaven.com/a/clean_asphalt), [concrete_pavers](https://polyhaven.com/a/concrete_pavers), [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001), [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky), [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky). Made smaller by `tools/build-textures.mjs`.

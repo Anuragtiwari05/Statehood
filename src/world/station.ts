@@ -98,7 +98,7 @@ function facade(kit: RoomKit, cover: Cover, wide: number, low: number, high: num
 }
 const pane = (h: Hole) => new THREE.ShapeGeometry(shape(arch(h)))
 /** Builds in a small space of its own: p to the right, q to the front. */
-function corner(kit: RoomKit, x: number, y: number, z: number, turn: number) {
+export function corner(kit: RoomKit, x: number, y: number, z: number, turn: number) {
   const [c, s] = [Math.cos(turn), Math.sin(turn)]
   const at = (p: number, q: number): Point => [x + p * c + q * s, z - p * s + q * c]
   return {
@@ -109,15 +109,15 @@ function corner(kit: RoomKit, x: number, y: number, z: number, turn: number) {
 }
 
 /** All words of the station on one picture. */
-class Words {
+export class Words {
   private canvas = document.createElement('canvas')
   private g: CanvasRenderingContext2D
   private at = { x: 0, y: 0, row: 0 }
   private list: { plane: THREE.PlaneGeometry; box: [number, number, number, number] }[] = []
   private known = new Map<string, [number, number, number, number]>()
-  constructor(private kit: RoomKit) {
+  constructor(private kit: RoomKit, height = 2048) {
     this.canvas.width = 1024
-    this.canvas.height = 2048
+    this.canvas.height = height
     this.g = this.canvas.getContext('2d')!
   }
   add(name: string, w: number, h: number, x: number, y: number, z: number, turn: number, paint: (g: CanvasRenderingContext2D, w: number, h: number) => void, pixels = 96) {
@@ -190,7 +190,7 @@ class Words {
 }
 
 /** Soft dark spots under things. Without them everything seems to float. */
-class Shade {
+export class Shade {
   private list: THREE.BufferGeometry[] = []
   constructor(private kit: RoomKit) {}
   spot(x: number, y: number, z: number, w: number, d = w, turn = 0) {
@@ -212,8 +212,8 @@ class Shade {
 
 const TRAVELLERS = 6
 /** Who stands and who sits, one after the other. */
-const STAND = [3, 5, 4, 6, 1, 4, 3, 5, 7, 6, 2]
-const SIT = ['traveller5_sits', 'member2', 'member4', 'traveller1_sits', 'member3', 'traveller2_sits']
+export const STAND = [3, 5, 4, 6, 1, 4, 3, 5, 7, 6, 2]
+export const SIT = ['traveller5_sits', 'member2', 'member4', 'traveller1_sits', 'member3', 'traveller2_sits']
 /** Builds the inside of a railway station. Each level adds to the one before. */
 export class Station {
   readonly plan: StationPlan

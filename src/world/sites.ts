@@ -5,6 +5,7 @@ import { BUILDS, isBridge, sizeOf } from '../game/builds'
 import { RAIL_BRIDGE, TRACK_OFF, type RailGap } from '../game/cityLines'
 import type { Crossing } from '../game/cityPlan'
 import type { Placed } from '../game/game'
+import { gatesOf, PLANE_Q, RUNWAYS } from './airportBody'
 import { BRIDGE_HEIGHT, siteLevel } from './ground'
 
 /** One model of something the player built. */
@@ -40,7 +41,6 @@ const PARTS: Partial<Record<Kind, Part[]>> = {
     { model: 'atc_tower', p: 78, q: 58 },
     { model: 'hangar', p: -150, q: 52, turn: Math.PI },
     { model: 'hangar', p: -196, q: 52, turn: Math.PI },
-    ...[-44, 0, 44].map((p) => ({ model: 'plane', p, q: 12 })),
     { model: 'plane', p: -173, q: -1, turn: HALF },
   ],
   port: [
@@ -114,9 +114,12 @@ const cranesOf = ({ kind, upgrade }: Built): Part[] => {
     const edge = 20 + STATION.levels[upgrade.size - 1].beyond
     return [crane(-32, edge - 4, 0.5), ...(upgrade.size > 2 ? [crane(30, edge - 4, 2.4)] : [])]
   }
+  if (kind === 'airport') return ([[], [[-68, 46, 0.6], [96, 28, 2.2]], [[150, 48, 0.4], [226, 48, 2.6], [40, -96, 1.2]], [[290, 84, 0.5], [368, 26, 1.7], [440, 82, 2.6]]] as [number, number, number][][])[upgrade.size - 1].map((c) => crane(...c))
   return []
 }
-const partsOf = (placed: Built): Part[] => [...ownParts(placed), ...cranesOf(placed)]
+/** A plane at each gate. The second terminal has larger ones from far countries. */
+const planesOf = ({ kind, size }: Built): Part[] => (kind === 'airport' ? gatesOf(size ?? 1).map((p) => ({ model: 'plane', p, q: PLANE_Q, scale: p > 270 ? 1.12 : 1 })) : [])
+const partsOf = (placed: Built): Part[] => [...ownParts(placed), ...planesOf(placed), ...cranesOf(placed)]
 const ownParts = (placed: Built) => (placed.kind === 'parliament' && placed.look === 'british' ? GOTHIC : (PARTS[placed.kind as Kind] ?? []).filter((p) => (p.from ?? 1) <= sizeOf(placed) && !(placed.kind === 'factory' && p.model === 'containers' && sizeOf(placed) >= 4)))
 
 /** How each bridge model is stretched over the river. deck: height of its road. inner: room between the railings. tile: best length of one piece. */
@@ -204,12 +207,14 @@ export function siteTrees(kind: Kind): [number, number][] {
   return list
 }
 
-const RUNWAY = -58
-/** Where the runway is, for the plane that lands and starts there. */
-export function flightAt(airport: Placed, land: Relief, time: number) {
+/** The planes that land and start now. From level 3 both runways are open. Busy airports have shorter breaks. */
+export const flightsAt = (airport: Placed, land: Relief, time: number) =>
+  RUNWAYS.slice(0, sizeOf(airport) > 2 ? 2 : 1).map((q, n) => flightAt(airport, land, time + n * 47, q, [130, 112, 100, 92][sizeOf(airport) - 1]))
+
+function flightAt(airport: Placed, land: Relief, time: number, RUNWAY: number, every: number) {
   const level = siteLevel(airport, land)
   const [c, s] = [Math.cos(airport.turn), Math.sin(airport.turn)]
-  const t = time % 96
+  const t = time % every
   // One round: it comes in from the left, lands, turns around, and flies away to the left again.
   let [p, y, tilt, facing] = [0, 0, 0, 1]
   if (t < 26) {

@@ -192,11 +192,9 @@ export function BuiltCard({ id, placed: tapped, onTrains, onClose }: { id: numbe
       {kind === 'army' && bigger !== null && !asking && <p className="hint">The next size trains up to {amount(ARMY_BASE.soldiers[sizeOf(placed)])} soldiers. They come little by little.</p>}
       {stop && !asking && (
         <div className="buttons">
-          {kind === 'station' && (
-            <button className="main" onClick={() => openStation(id)}>
-              Enter
-            </button>
-          )}
+          <button className="main" onClick={() => openStation(id, kind as 'station' | 'airport')}>
+            Enter
+          </button>
           {!placed.upgrade && nextLevel(useGame.getState().game, placed) && <button onClick={() => setUpgrading(true)}>Upgrade</button>}
           {kind === 'station' && <button onClick={onTrains}>Trains</button>}
         </div>

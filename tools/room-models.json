@@ -285,5 +285,33 @@
     "licence": "CC Attribution",
     "page": "https://sketchfab.com/3d-models/a785cf24aa624c30a69b59c60c473d8d",
     "uid": "a785cf24aa624c30a69b59c60c473d8d"
+  },
+  "airbench": {
+    "name": "Sci-Fi Bench Seats",
+    "author": "dylanheyes",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/29a320f329ef4022a5302742e57d5eeb",
+    "uid": "29a320f329ef4022a5302742e57d5eeb"
+  },
+  "bagcart": {
+    "name": "Airport baggage equipment (cart) lowpoly",
+    "author": "propmaker1",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/7ae8444bb5044376a04ee7bb0664ff39",
+    "uid": "7ae8444bb5044376a04ee7bb0664ff39"
+  },
+  "catering": {
+    "name": "Airport Catering Truck",
+    "author": "rwy00",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/289f4e2cfa3f4722b0476b1fc37681d8",
+    "uid": "289f4e2cfa3f4722b0476b1fc37681d8"
+  },
+  "trolley": {
+    "name": "Airport Luggage Cart",
+    "author": "Dayvable",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/d603df609698459a98d797b5a7618845",
+    "uid": "d603df609698459a98d797b5a7618845"
   }
 }

@@ -215,7 +215,7 @@ export default function CityView({ id }: { id: number }) {
       )}
       <JustLooking />
       {station !== null && phase === 'inside' && (
-        <Suspense fallback={<div className="station"><p className="building">Going into the station</p></div>}>
+        <Suspense fallback={<div className="station"><p className="building">Going inside</p></div>}>
           <StationView id={station} />
         </Suspense>
       )}

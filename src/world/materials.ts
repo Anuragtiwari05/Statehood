@@ -336,24 +336,40 @@ float glow = 0.0;`,
     // Airport: runway, taxiway, and a concrete yard in front of the terminal.
     c = lawn * 0.95;
     vec3 yard = mix(stone, vec3(0.42, 0.41, 0.39), 0.5) * (1.0 - 0.18 * max(line(fract(p.x / 8.0), 0.5, 0.012), line(fract(p.y / 8.0), 0.5, 0.012)));
-    float taxi = max(within(p, vec2(-258.0, -29.0), vec2(258.0, -15.0)), max(within(p, vec2(-258.0, -60.0), vec2(-244.0, -20.0)), max(within(p, vec2(244.0, -60.0), vec2(258.0, -20.0)), within(p, vec2(-7.0, -60.0), vec2(7.0, -20.0)))));
+    float busy = step(0.4, fract(what * 10.0 + 0.1)), level = floor(what * 10.0 + 0.1), two = step(2.5, level);
+    float right = level < 2.5 ? 116.0 : level < 3.5 ? 272.0 : 443.0, gates = level < 1.5 ? 2.0 : level < 2.5 ? 4.0 : level < 3.5 ? 8.0 : 12.0, first = level < 1.5 ? -22.0 : -66.0;
+    float low = mix(-60.0, -106.0, two);
+    float taxi = max(within(p, vec2(-258.0, -29.0), vec2(max(258.0, right - 2.0), -15.0)), max(within(p, vec2(-258.0, low), vec2(-244.0, -20.0)), max(within(p, vec2(244.0, low), vec2(258.0, -20.0)), within(p, vec2(-7.0, low), vec2(7.0, -20.0)))));
     c = mix(c, tar * 1.25, taxi);
-    c = mix(c, yard, within(p, vec2(-222.0, -16.0), vec2(116.0, 36.0)));
-    c = mix(c, pavers, within(p, vec2(-120.0, 36.0), vec2(116.0, 85.0)));
-    float r = p.y + 58.0;
-    c = mix(c, tar * 0.92, within(p, vec2(-274.0, -76.0), vec2(274.0, -40.0)));
+    c = mix(c, yard, within(p, vec2(-222.0, -16.0), vec2(right, 36.0)));
+    c = mix(c, pavers, within(p, vec2(-120.0, 36.0), vec2(right, 85.0)));
+    // Behind the middle between them it is the second runway.
+    float r = p.y + (p.y < -90.0 ? 122.0 : 58.0), run = p.y < -90.0 ? two : 1.0;
+    vec2 q = vec2(p.x, r);
+    c = mix(c, tar * 0.92, within(q, vec2(-274.0, -18.0), vec2(274.0, 18.0)) * run);
     float white = line(abs(r), 16.5, 0.45);
     white = max(white, line(r, 0.0, 0.45) * step(0.45, fract(p.x / 34.0)) * step(abs(p.x), 205.0));
     float end = 266.0 - abs(p.x);
     white = max(white, step(0.0, end) * step(end, 26.0) * step(0.5, fract(r / 3.6)) * step(abs(r), 14.4) * step(1.8, abs(r)));
     white = max(white, line(end, 70.0, 11.0) * line(abs(r), 7.0, 1.6));
-    c = mix(c, vec3(0.74), white * within(p, vec2(-270.0, -75.5), vec2(270.0, -40.5)) * 0.92);
-    float yellow = max(line(p.y, -22.0, 0.16) * step(abs(p.x), 251.0), line(abs(p.x), 251.0, 0.16) * step(p.y, -22.0) * step(-58.0, p.y));
-    for (int k = -1; k <= 1; k++) yellow = max(yellow, line(p.x, float(k) * 44.0, 0.16) * step(-22.0, p.y) * step(p.y, 30.0));
+    c = mix(c, vec3(0.74), white * within(q, vec2(-270.0, -17.5), vec2(270.0, 17.5)) * 0.92 * run);
+    float yellow = max(line(p.y, -22.0, 0.16) * step(-251.0, p.x) * step(p.x, max(251.0, right - 24.0)), line(abs(p.x), 251.0, 0.16) * step(p.y, -22.0) * step(low + 2.0, p.y) * step(abs(r), 60.0));
+    float gate = (p.x - first) / 44.0;
+    yellow = max(yellow, line((fract(gate + 0.5) - 0.5) * 44.0, 0.0, 0.16) * step(-0.5, gate) * step(gate, gates - 0.5) * step(-22.0, p.y) * step(p.y, 25.0));
+    // Red lines keep the cars away from the planes.
+    float bay = abs(fract(gate) - 0.5) * 44.0;
+    c = mix(c, vec3(0.62, 0.12, 0.08), line(bay, 0.0, 0.12) * step(-1.0, gate) * step(gate, gates) * step(-14.0, p.y) * step(p.y, 24.0) * 0.8);
     c = mix(c, vec3(0.78, 0.55, 0.08), yellow * 0.9);
+    // Bare earth where the next level is built.
+    if (busy > 0.5 && level > 1.5) {
+      vec3 earth = vec3(0.3, 0.215, 0.14) * (0.75 + 0.5 * smoothNoise(g / 5.0)) * (0.9 + 0.2 * smoothNoise(g * 1.7));
+      float wide = level < 2.5 ? 272.0 : 443.0;
+      c = mix(c, earth, within(p, vec2(right, -15.0), vec2(wide, level < 2.5 ? 42.0 : 84.0)));
+      if (level < 2.5) c = mix(c, mix(earth, tar * 0.9, step(p.x, -60.0)), within(p, vec2(-274.0, -140.0), vec2(274.0, -104.0)));
+    }
     // Small lights beside the runway and the taxiway.
     vec2 lamp = vec2(fract(p.x / 24.0) - 0.5, 0.0) * 24.0;
-    glow = (1.0 - smoothstep(0.35, 0.9, length(vec2(lamp.x, abs(r) - 17.4)))) * night;
+    glow = (1.0 - smoothstep(0.35, 0.9, length(vec2(lamp.x, abs(r) - 17.4)))) * night * run * step(abs(p.x), 274.0);
   } else if (what < 1.5) {
     // Port: worn concrete, a yellow edge and lanes for the cranes.
     c = mix(stone, vec3(0.36, 0.35, 0.33), 0.55) * (0.8 + 0.4 * smoothNoise(g / 17.0)) * (1.0 - 0.2 * max(line(fract(p.x / 10.0), 0.5, 0.01), line(fract(p.y / 10.0), 0.5, 0.01)));

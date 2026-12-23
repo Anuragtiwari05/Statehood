@@ -4,7 +4,8 @@ import { STATION_OFF, type RailPath } from '../game/cityLines'
 import { throat, type Plan } from '../game/cityPlan'
 import type { Placed } from '../game/game'
 import { clamp, smoothstep } from '../game/noise'
-import { type Bend, type Builder } from './built'
+import { airportBody } from './airportBody'
+import { flatTurn, type Bend, type Builder } from './built'
 import { siteLevel } from './ground'
 import { extraTracks, stationBody } from './stationBody'
 
@@ -99,6 +100,11 @@ export function bodiesOf(placed: Placed, land: Relief, plan: Plan): Body[] {
       z: placed.z + d * Math.cos(placed.turn),
       high: [6, 11, 18, 28][size - 1],
     }]
+  }
+  if (placed.kind === 'airport') {
+    const y = siteLevel(placed, land)
+    const [size, next] = [sizeOf(placed), placed.upgrade?.size]
+    return [{ id: `airport ${placed.x} ${placed.z} ${size} ${next}`, build: airportBody(size, next), bend: flatTurn(placed.x, y, placed.z, placed.turn), x: placed.x, y, z: placed.z, high: 22 }]
   }
   return []
 }
