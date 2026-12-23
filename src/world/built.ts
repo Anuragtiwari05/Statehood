@@ -64,6 +64,9 @@ export class Builder {
     return this.add(surface, color, g)
   }
 
+  /** Soft lights that shine at night. */
+  readonly glows: { at: [number, number, number]; color: string }[] = []
+
   finish(bend: Bend): Map<Surface, THREE.BufferGeometry> {
     const out = new Map<Surface, THREE.BufferGeometry>()
     for (const [surface, parts] of this.parts) {

@@ -1,13 +1,16 @@
 import * as THREE from 'three'
 import { CITY_VIEW } from '../game/balance'
+import { isAnyBridge, type BridgeMark, type Design } from '../game/bridges'
 import { BUILDS, groundOf, isBridge, type Kind } from '../game/builds'
 import { cityGround, wideRelief, type Relief } from '../game/cityLand'
 import { RAIL_BRIDGE, RAIL_HALF, railPath, siteShape, TRACK_OFF, type Shape } from '../game/cityLines'
 import { carCount, growCity, insideShape, planCity, strip, TREE_MODELS, type Building, type Growth, type Plan, type Quarter, type Tree } from '../game/cityPlan'
 import type { City, Placed } from '../game/game'
 import { clamp, hash } from '../game/noise'
-import { findPlaces, settle, suggest, type PlaceCheck } from '../game/place'
+import { checkPlace, findPlaces, settle, suggest, type PlaceCheck } from '../game/place'
 import { bodiesOf, sideTracks, type Body } from './bodies'
+import { bridgeBody } from './bridgeBody'
+import { flatTurn } from './built'
 import { CameraMan, type Look } from './camera'
 import { farBuilding, farTrees } from './far'
 import { BRIDGE_HEIGHT, landMeshes, markGeometry, padGeometry, railGeometry, roadGeometry, roadHeights, roadSides, siteGeometry, siteLevel, waterMesh } from './ground'
@@ -62,11 +65,13 @@ export interface Preview {
   kind: Kind
   placed: Placed | null
   check: PlaceCheck
+  /** For a bridge: metres over the water. */
+  length?: number
 }
 
 /** Houses stay when people leave. */
 const mostPeople = (city: City) => city.peak ?? city.population
-const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z && p.size === b.placed[n].size && p.look === b.placed[n].look && p.upgrade?.size === b.placed[n].upgrade?.size)
+const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z && p.size === b.placed[n].size && p.look === b.placed[n].look && p.bridge?.name === b.placed[n].bridge?.name && p.upgrade?.size === b.placed[n].upgrade?.size)
 
 /** The 3D city. Everything it makes is thrown away by dispose(). */
 export class CityWorld {
@@ -99,6 +104,7 @@ export class CityWorld {
   private lampKit: Copies[] = []
   private glow!: Copies
   private lampDots!: THREE.Points
+  private bridgeDots!: THREE.PointsMaterial
   private carKit: Copies[][][] = []
   private carShade!: Copies
   private trains: Trains | null = null
@@ -370,6 +376,8 @@ export class CityWorld {
     this.glow = this.keep(new Copies(this.scene, pool, glow, {}, 256))
     this.glow.mesh.renderOrder = 4
     const dots = this.keep(new THREE.PointsMaterial({ map: spot, color: '#ffd39a', size: 5, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }))
+    this.bridgeDots = this.keep(dots.clone())
+    this.bridgeDots.setValues({ color: '#ffffff', vertexColors: true, size: 6 })
     this.lampDots = new THREE.Points(new THREE.BufferGeometry(), dots)
     this.lampDots.frustumCulled = false
     this.lampDots.renderOrder = 5
@@ -487,7 +495,7 @@ export class CityWorld {
     const { land, plan, city } = this
     const old = new Set(this.pieces.map((p) => `${p.model} ${p.x}`))
     const now = performance.now()
-    this.pieces = city.placed.flatMap((p) => piecesOf(p, land, plan.crossings.find((c) => c.built && c.id === p.line), plan.rail?.gaps.find((c) => c.id === p.line)).map((piece) => this.standing(piece, rise && !old.has(`${piece.model} ${piece.x}`) ? now : 0)))
+    this.pieces = city.placed.flatMap((p) => piecesOf(p, land).map((piece) => this.standing(piece, rise && !old.has(`${piece.model} ${piece.x}`) ? now : 0)))
     this.placeBodies(rise)
     this.sites.geometry.dispose()
     this.sites.geometry = siteGeometry(land, plan.sites)
@@ -508,29 +516,43 @@ export class CityWorld {
 
   /** Put up everything that is made in code. What did not change stays. */
   private placeBodies(rise: boolean) {
-    const { built } = this.materials
     const old = new Map(this.bodies.map((b) => [b.body.id, b]))
     const now = performance.now()
     this.bodies = this.city.placed
       .filter((p) => !p.waiting)
       .flatMap((p) => bodiesOf(p, this.land, this.plan))
       .map((body) => {
-        const group = new THREE.Group()
-        group.position.y = body.y
-        for (const [surface, geometry] of body.build.finish((x, y, z) => {
-          const to = body.bend(x, y, z)
-          return { ...to, y: to.y - body.y }
-        })) {
-          const mesh = new THREE.Mesh(geometry, built[surface])
-          mesh.castShadow = surface === 'stone' || surface === 'steel'
-          mesh.receiveShadow = surface !== 'lamp'
-          mesh.renderOrder = surface === 'glass' ? 3 : 0
-          group.add(mesh)
-        }
+        const group = this.madeOf(body)
         this.scene.add(group)
         return { body, group, born: rise && !old.has(body.id) ? now : 0 }
       })
     for (const b of old.values()) this.dropBody(b.group)
+  }
+
+  private madeOf(body: Body) {
+    const { built } = this.materials
+    const group = new THREE.Group()
+    group.position.y = body.y
+    for (const [surface, geometry] of body.build.finish((x, y, z) => {
+      const to = body.bend(x, y, z)
+      return { ...to, y: to.y - body.y }
+    })) {
+      const mesh = new THREE.Mesh(geometry, built[surface])
+      mesh.castShadow = surface === 'stone' || surface === 'steel'
+      mesh.receiveShadow = surface !== 'lamp'
+      mesh.renderOrder = surface === 'glass' ? 3 : 0
+      group.add(mesh)
+    }
+    const { glows } = body.build
+    if (glows.length) {
+      const spots = glows.map(({ at }) => body.bend(...at))
+      const place = new Float32Array(spots.flatMap((p) => [p.x, p.y - body.y, p.z]))
+      const color = new Float32Array(glows.flatMap((g) => new THREE.Color(g.color).toArray()))
+      const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(place, 3)).setAttribute('color', new THREE.BufferAttribute(color, 3)), this.bridgeDots)
+      dots.renderOrder = 5
+      group.add(dots)
+    }
+    return group
   }
 
   private dropBody(group: THREE.Group) {
@@ -565,12 +587,12 @@ export class CityWorld {
     this.lamps = []
     const built = new Set([...growth.ground.keys()].map((q) => q.block.id))
     for (const road of this.plan.roads) {
-      if (!growth.roads.has(road.id) || (road.bridge ? !/beam|arch/.test(road.bridge) : !road.id.startsWith('way') && !road.beside.some((b) => built.has(b)))) continue
+      if (!growth.roads.has(road.id) || (road.bridge ? true : !road.id.startsWith('way') && !road.beside.some((b) => built.has(b)))) continue
       const heights = roadHeights(this.land, road)
       const sides = roadSides(road)
       const spots = road.main ? [[2, 1], [4, -1], [6, 1], [8, -1]] : [[3, 1], [7, -1]]
       for (const [i, s] of spots) {
-        const off = s * (road.half + (road.bridge ? 0.2 : 1))
+        const off = s * (road.half + 1)
         const [x, z] = [road.points[i][0] + sides[i][0] * off, road.points[i][1] + sides[i][1] * off]
         const y = heights[i] + 0.1
         // The arm of the lamp points to the road.
@@ -660,6 +682,7 @@ export class CityWorld {
   /** Show a preview at a good place. */
   async startPlacing(kind: Kind) {
     this.stopPlacing()
+    this.mark = null
     await Promise.all(modelsOf({ kind, look: this.look }).map((n) => this.library.model(n)))
     if (this.stopped || !this.growth) return
     const { x, z } = this.man.now
@@ -677,6 +700,73 @@ export class CityWorld {
     // The card at the bottom hides a part of the picture, so look a little nearer.
     const near = distance * (upright ? 0.2 : 0.08)
     await this.man.fly({ x: middle.x + Math.sin(turn) * near, z: middle.z + Math.cos(turn) * near, turn, tilt: 0.78, distance: distance * (upright ? 1.25 : 1) }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 900)
+  }
+
+  /** The chosen design of the bridge that is being placed. */
+  private mark: Pick<BridgeMark, 'type' | 'seed'> | null = null
+  setBridge(mark: Pick<BridgeMark, 'type' | 'seed'>) {
+    this.mark = mark
+    const p = this.preview
+    if (!p?.placed || !isAnyBridge(p.kind)) return
+    const kind = p.kind === 'rail_bridge' ? p.kind : (`bridge_${mark.type}` as Kind)
+    const placed = { ...p.placed, kind }
+    this.showPreview(kind, placed, checkPlace(this.ground, placed), p.more)
+  }
+
+  /** A small picture of a design. */
+  portrait(design: Design, long: number, half: number, rail: boolean) {
+    const [w, h] = [384, 224]
+    const group = this.madeOf({ id: '', build: bridgeBody(design, { long: long + 14, half, deck: BRIDGE_HEIGHT, rail }), bend: flatTurn(0, 0, 0, 0), x: 0, y: 0, z: 0, high: 0 })
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#a9cde0')
+    scene.fog = new THREE.Fog('#a9cde0', long * 1.4, long * 4)
+    const sun = new THREE.DirectionalLight('#fff0d8', 3.2)
+    sun.position.set(-60, 90, 110)
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#2f7f96' }))
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(long + 14, half * 2).rotateX(-Math.PI / 2).translate(0, BRIDGE_HEIGHT + 0.05, 0), new THREE.MeshLambertMaterial({ color: rail ? '#8d8578' : '#4c5054' }))
+    scene.add(group, sun, new THREE.HemisphereLight('#e8f2f8', '#6d8886', 2.1), water, road)
+    for (const mesh of group.children) {
+      mesh.castShadow = mesh.receiveShadow = false
+      if (mesh instanceof THREE.Points) mesh.visible = false
+    }
+    const camera = new THREE.PerspectiveCamera(30, w / h, 1, 3000)
+    // Low bridges are seen from near, with their piers. High ones fit into the picture.
+    const low = design.type === 'beam' || (design.type === 'arch' && design.shape === 4)
+    const [near, high] = low ? [0.5, 8 + long * 0.03] : design.type === 'truss' ? [0.72, 12 + long * 0.08] : design.type === 'cable' && design.curve ? [1.02, 14 + long * 0.1] : [0.78, 13 + long * 0.1]
+    camera.position.set(-long * near, high, long * near * 0.98)
+    camera.lookAt(low ? -long * 0.12 : 0, low ? 4 : design.type === 'truss' ? 9 : 5 + long * (design.type === 'cable' && design.curve ? 0.2 : 0.09), 0)
+    const target = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType })
+    const seen = this.renderer.shadowMap.autoUpdate
+    this.renderer.shadowMap.autoUpdate = false
+    this.renderer.setRenderTarget(target)
+    this.renderer.clear()
+    this.renderer.render(scene, camera)
+    const raw = new Uint16Array(w * h * 4)
+    this.renderer.readRenderTargetPixels(target, 0, 0, w, h, raw)
+    this.renderer.setRenderTarget(null)
+    this.renderer.shadowMap.autoUpdate = seen
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const g = canvas.getContext('2d')!
+    const image = g.createImageData(w, h)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const [from, to] = [((h - 1 - y) * w + x) * 4, (y * w + x) * 4]
+        // From light to the colours of a screen
+        for (let k = 0; k < 3; k++) image.data[to + k] = 255 * Math.min(1, THREE.DataUtils.fromHalfFloat(raw[from + k])) ** (1 / 2.2)
+        image.data[to + 3] = 255
+      }
+    }
+    g.putImageData(image, 0, 0)
+    this.dropBody(group)
+    for (const m of [water, road]) {
+      m.geometry.dispose()
+      m.material.dispose()
+    }
+    sun.dispose()
+    target.dispose()
+    return canvas.toDataURL('image/webp', 0.85)
   }
 
   turnPlacing(step: number) {
@@ -706,6 +796,7 @@ export class CityWorld {
     }
     if (!all) return
     this.scene.remove(p.models)
+    if (p.models.userData.body) return this.dropBody(p.models)
     const covers = new Set(p.models.children.map((m) => (m as THREE.Mesh).material as THREE.Material))
     covers.forEach((m) => m.dispose())
   }
@@ -717,8 +808,9 @@ export class CityWorld {
     if (next) this.showPreview(p.kind, next.placed, next.check, more)
   }
 
-  private showPreview(kind: Kind, placed: Placed, check: PlaceCheck, more: number) {
+  private showPreview(kind: Kind, own: Placed, check: PlaceCheck, more: number) {
     const old = this.preview
+    const placed = isAnyBridge(kind) && this.mark ? { ...own, bridge: { ...this.mark, name: '' } } : own
     this.clearPreview(false)
     const { land, plan } = this
     const color = check.ok ? '#3fe06a' : '#ff4632'
@@ -743,10 +835,13 @@ export class CityWorld {
     const free = isBridge(kind) ? plan.crossings.filter((c) => !c.built && c !== crossing).map((c) => strip(c.a, c.b, c.roads[0].half)) : gap ? plan.rail!.gaps.filter((c) => !c.built && c !== gap).map((c) => strip(c.a, c.b, RAIL_HALF - 5)) : []
     const others = free.length ? paint(free, '#ffe9a8', BRIDGE_HEIGHT) : null
 
-    const pieces = piecesOf({ ...placed, look: this.look }, land, crossing, gap)
-    const same = old?.kind === kind && old.models.userData.pieces === pieces.length
-    const models = same ? old.models : this.ghosts(pieces)
-    models.children.forEach((mesh) => {
+    // A bridge shows its real colours. The green or red road tells whether it can stand here.
+    const [body] = isAnyBridge(kind) ? bodiesOf(placed, land, plan) : []
+    const pieces = piecesOf({ ...placed, look: this.look }, land)
+    const same = !!old && (body ? old.models.userData.body === body.id : old.kind === kind && old.models.userData.pieces === pieces.length)
+    const models = same ? old.models : body ? this.madeOf(body) : this.ghosts(pieces)
+    if (body) models.userData.body = body.id
+    else models.children.forEach((mesh) => {
       const piece = pieces[mesh.userData.piece]
       mesh.position.set(piece.x, piece.y, piece.z)
       mesh.rotation.y = piece.turn
@@ -755,7 +850,10 @@ export class CityWorld {
       cover.emissive.set(color)
       cover.color.set(color).lerp(white, 0.35).multiplyScalar(cover.userData.gain)
     })
-    if (old && !same) this.scene.remove(old.models)
+    if (old && !same) {
+      this.scene.remove(old.models)
+      if (old.models.userData.body) this.dropBody(old.models)
+    }
     this.scene.add(models)
     const hidden = new Set(check.away)
     if (!old || hidden.size || old.hidden.size) {
@@ -763,7 +861,7 @@ export class CityWorld {
       this.shadowAt.x = 1e9
     }
     this.preview = { kind, placed, check, more, models, marks, others, hidden }
-    this.onPreview({ kind, placed, check })
+    this.onPreview({ kind, placed, check, length: crossing?.length ?? gap?.length })
   }
 
   /** The models of the preview. They only move and change colour while the player looks for a place. */
@@ -834,7 +932,7 @@ export class CityWorld {
     const gap = kind === 'rail_bridge' ? this.plan.rail?.gaps.find((c) => c.id === p.line) : undefined
     if (kind === 'rail_bridge' && !gap) return false
     const shape = gap ? strip(gap.a, gap.b, RAIL_HALF - 6) : crossing ? strip(crossing.a, crossing.b, crossing.roads[0].half + 3) : siteOutline(p)
-    const height = Math.max(6, ...this.bodies.filter((b) => b.body.id.startsWith(`${kind} ${p.x} ${p.z} `)).map((b) => b.body.high), ...piecesOf(p, this.land, crossing, gap).map((q) => (q.model === 'ship' || q.model === 'plane' ? 6 : this.library.get(q.model)!.size.y * q.stretch[1] * 0.8)))
+    const height = Math.max(6, ...this.bodies.filter((b) => b.body.id.startsWith(`${kind} ${p.x} ${p.z} `)).map((b) => b.body.high), ...piecesOf(p, this.land).map((q) => (q.model === 'ship' || q.model === 'plane' ? 6 : this.library.get(q.model)!.size.y * q.stretch[1] * 0.8)))
     const base = crossing || gap ? BRIDGE_HEIGHT - 6 : siteLevel(p, this.land)
     for (let t = 5; t < 4000; t += 2.5) {
       const [x, y, z] = [from.x + way.x * t, from.y + way.y * t, from.z + way.z * t]
@@ -910,8 +1008,6 @@ export class CityWorld {
         temp.set(b.matrix)
         const up = Math.max(0.01, 1 - (1 - clamp((now - b.born) / 2000)) ** 3)
         temp[5] *= up
-        // Bridges rise out of the water with their road.
-        if (b.model.startsWith('bridge')) temp[13] = b.y + (1 - up) * -4
         matrix = temp
       }
       if (d < settings.near * big) kit.lods[0].forEach((c) => c.add(matrix, 0, 0, TINTS[0]))
@@ -1016,6 +1112,8 @@ export class CityWorld {
     glow.opacity = night * 0.75
     ;(this.lampDots.material as THREE.PointsMaterial).opacity = night
     this.lampDots.visible = night > 0.02
+    this.bridgeDots.opacity = night
+    this.bridgeDots.visible = night > 0.02
     shared.time.value += seconds
 
     const half = Math.round(clamp(now.distance * (now.tilt < 0.5 ? 1.15 : 0.85), 90, 1300) / 40) * 40
@@ -1092,8 +1190,9 @@ export class CityWorld {
       const tall = Math.max(8, ...piecesOf(s.placed, this.land).map((p) => (p.model === 'ship' ? 0 : this.library.get(p.model)!.size.y)))
       return { text: BUILDS[s.kind].name, x: s.placed.x, y: siteLevel(s.placed, this.land) + Math.min(tall, 45) + 5, z: s.placed.z, far: s.kind === 'airport' || s.kind === 'port' ? 2600 : 1300 }
     })
-    for (const c of this.plan.crossings) if (c.built) list.push({ text: BUILDS[c.built].name, x: c.middle[0], y: BRIDGE_HEIGHT + 20, z: c.middle[1], far: 700 })
-    for (const c of this.plan.rail?.gaps ?? []) if (c.built) list.push({ text: BUILDS.rail_bridge.name, x: c.middle[0], y: RAIL_BRIDGE + 14, z: c.middle[1], far: 700 })
+    const named = (line: string) => this.city.placed.find((p) => p.line === line && p.bridge)?.bridge?.name
+    for (const c of this.plan.crossings) if (c.built) list.push({ text: named(c.id) ?? BUILDS[c.built].name, x: c.middle[0], y: BRIDGE_HEIGHT + 20, z: c.middle[1], far: 700 })
+    for (const c of this.plan.rail?.gaps ?? []) if (c.built) list.push({ text: named(c.id) ?? BUILDS.rail_bridge.name, x: c.middle[0], y: RAIL_BRIDGE + 14, z: c.middle[1], far: 700 })
     this.nameList = { for: this.plan, list }
     return list
   }

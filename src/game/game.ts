@@ -1,5 +1,6 @@
 import { areaKm2, cityCapacity } from './area'
-import { CITY, LEVELS, MONEY, PEOPLE, PLACING, TIME } from './balance'
+import { BRIDGE, CITY, LEVELS, MONEY, PEOPLE, PLACING, TIME } from './balance'
+import { allBridges, bridgeName, designOf, differences, isAnyBridge, newDesigns, RAIL_TYPES, typeOf, type BridgeMark } from './bridges'
 import { biggerCost, buildCost, BUILDS, groundOf, isBridge, isKind, isService, isStop, levelsOf, sizeOf, whyNot } from './builds'
 import { overlap, siteShape } from './cityLines'
 import { COUNTRIES, insideRegion, regionAt, STATES } from './countries'
@@ -35,6 +36,8 @@ export interface Placed {
   worn?: number
   /** The style of the parliament. */
   look?: string
+  /** The design and the name of a bridge. */
+  bridge?: BridgeMark
   /** Work on the next level of a station or airport: the first day, and the day it is ready. */
   upgrade?: { size: number; began: number; ready: number }
 }
@@ -223,10 +226,34 @@ export function placeBuilding(game: Game, id: number, placed: Placed, cost: numb
   cost = Math.round(cost * statePart(game, placed.kind))
   if (cost > game.money) return null
   if ((isBridge(placed.kind) || placed.kind === 'rail_bridge') && city.placed.some((p) => p.line === placed.line)) return null
-  const thing: Placed = { ...placed, ...(placed.kind === 'parliament' && { look: game.gov.style }), ...(isStop(placed.kind) && { size: 1 }), paid: cost, people: Math.round(city.peak ?? city.population) }
+  const mark = isAnyBridge(placed.kind) ? markFor(game, placed) : undefined
+  if (mark === null) return null
+  const thing: Placed = { ...placed, ...(mark && { bridge: mark }), ...(placed.kind === 'parliament' && { look: game.gov.style }), ...(isStop(placed.kind) && { size: 1 }), paid: cost, people: Math.round(city.peak ?? city.population) }
   const next = { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
   const { group, name } = BUILDS[placed.kind]
+  if (mark) return remember(next, `${mark.name} crosses the river in ${city.name}.`, true)
   return group === 'government' || placed.kind === 'airport' || placed.kind === 'port' ? remember(next, `${name} opened in ${city.name}.`, true) : next
+}
+
+/** The chosen design, or a new one. Null when it looks too much like another bridge. */
+function markFor(game: Game, placed: Placed): BridgeMark | null {
+  const others = allBridges(game)
+  const { bridge } = placed
+  if (!bridge) {
+    const seed = Math.round(Math.abs(placed.x * 13 + placed.z * 7)) + game.seed
+    const [design] = newDesigns(others, typeOf(placed), seed, 1)
+    return { type: design.type, seed: design.seed, name: bridgeName(game, seed) }
+  }
+  if (placed.kind === 'rail_bridge' ? !RAIL_TYPES.includes(bridge.type) : placed.kind !== `bridge_${bridge.type}`) return null
+  if (others.some((o) => differences(designOf(bridge), o).length < BRIDGE.different)) return null
+  return { ...bridge, name: bridge.name.trim().slice(0, BRIDGE.name) || bridgeName(game, bridge.seed) }
+}
+
+/** Give a bridge another name. */
+export function renameBridge(game: Game, id: number, placed: Placed, name: string): Game | null {
+  const text = name.trim().slice(0, BRIDGE.name)
+  if (!placed.bridge || !text) return null
+  return withPlaced(game, id, (all) => all.map((p) => (p.line === placed.line && p.kind === placed.kind ? { ...p, bridge: { ...placed.bridge!, name: text } } : p)))
 }
 
 const withPlaced = (game: Game, id: number, change: (placed: Placed[]) => Placed[], money = 0): Game => ({

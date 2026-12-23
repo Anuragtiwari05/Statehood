@@ -390,13 +390,25 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
 .words strong { font-weight: 700; }
 .price { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 700; }
 .gain { color: var(--soft); }
-.placing { width: 344px; outline: none; }
+.inside.menu, .inside.placing { width: 368px; }
+.placing { outline: none; }
 .placing h2 small { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
 .placing .problem, .placing .fine { min-height: 0; font-weight: 700; }
 .placing .fine { color: var(--good); }
 .placing h2 + .problem { color: var(--bad); }
 .placing .buttons button { flex: 1; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; }
 .placing .buttons button[aria-label] { flex: 0 0 48px; }
+/* Choosing a bridge */
+.bridges { display: grid; gap: 8px; }
+.bridges .groups button { min-height: 38px; font-size: 0.86rem; padding: 0 3px; }
+.designs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.designs button { padding: 0; min-height: 0; overflow: hidden; border: 3px solid var(--rule); border-radius: 6px; line-height: 0; }
+.designs button[aria-pressed='true'] { border-color: var(--sea); }
+.designs img { width: 100%; aspect-ratio: 12 / 7; object-fit: cover; }
+.bridges .about { font-size: 0.92rem; line-height: 1.3; }
+.bridges .name { display: flex; gap: 8px; align-items: end; }
+.bridges .name label { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 0.88rem; color: var(--soft); }
+.bridges .name input { width: 100%; min-height: 44px; font-size: 1rem; }
 .graphics { position: fixed; right: calc(68px + env(safe-area-inset-right)); top: calc(var(--bar, 60px) + 14px); display: grid; gap: 4px; padding: 10px 12px 12px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 8px; }
 .graphics button { border-color: var(--rule); }
 .graphics button[aria-pressed='true'] { background: var(--sea); border-color: var(--sea); color: #fff; }
@@ -407,8 +419,10 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
   .inside dl div { display: block; border: 0; padding: 0; }
   .inside dl div:last-child { border: 0; }
   .inside dt { font-size: 0.88rem; }
-  .menu, .placing, .offer.card { width: auto; }
+  .inside.menu, .inside.placing, .offer.card { width: auto; }
   .offer.card { max-height: 74%; }
+  .placing .hint { display: none; }
+  .bridges .name span { display: none; }
   .upgrade tbody th { font-size: 0.95rem; }
   .menu { max-height: 58vh; max-height: 58dvh; padding-bottom: env(safe-area-inset-bottom); }
   .graphics { top: calc(var(--bar, 98px) + 8px); }

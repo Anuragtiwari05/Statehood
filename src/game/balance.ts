@@ -300,6 +300,26 @@ export const LAND = {
   plainHeight: 0.7,
 }
 
+/** Bridges. No two of them may look the same. */
+export const BRIDGE = {
+  /** So many designs to pick from. */
+  designs: 3,
+  /** So many of the seven features must be different from every other bridge. */
+  different: 3,
+  /** So many seeds are tried for a new design. */
+  tries: 4000,
+  /** Letters in a name. */
+  name: 26,
+  /** Lengths in metres that suit each type. */
+  types: {
+    beam: { best: [0, 110] },
+    arch: { best: [40, 165] },
+    truss: { best: [60, 175] },
+    cable: { best: [110, 400] },
+    susp: { best: [140, 900] },
+  },
+}
+
 /** What the player builds inside a city. */
 export interface BuildNumbers {
   cost: number

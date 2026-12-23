@@ -388,6 +388,7 @@ function StartOver() {
 
 export function App() {
   const [drawn, setDrawn] = useState(false)
+  const placing = useGame((s) => s.placing)
   const ready = useGame((s) => s.ready)
   const spot = useGame((s) => s.spot)
   const drafting = useGame((s) => s.draft !== null)
@@ -465,12 +466,14 @@ export function App() {
       ) : (
         <>
           <TopBar />
-          <div className="notes">
-            <VoteNote />
-            <WorldNote />
-            <LetterNote />
-            <WeatherNote />
-          </div>
+          {!placing && (
+            <div className="notes">
+              <VoteNote />
+              <WorldNote />
+              <LetterNote />
+              <WeatherNote />
+            </div>
+          )}
           <Government />
           <LostCard />
           {inside !== null && (

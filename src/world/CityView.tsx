@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { CITY, CITY_VIEW, LEVELS } from '../game/balance'
+import type { BridgeMark } from '../game/bridges'
 import { isBridge, type Kind } from '../game/builds'
 import { checkExpand, cityCapacity, cityIncome, cityLevel, expandCost, type Placed } from '../game/game'
 import { landPrice, rulesOf } from '../game/gov'
@@ -44,6 +45,7 @@ export default function CityView({ id }: { id: number }) {
   const [menu, setMenu] = useState(false)
   const [placing, setPlacing] = useState<Kind | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [mark, setMark] = useState<BridgeMark | null>(null)
   const [trains, setTrains] = useState(false)
   const [chosen, setChosen] = useState<Placed | null>(null)
   /** Kept when the graphics setting changes and the city is built again. */
@@ -150,6 +152,7 @@ export default function CityView({ id }: { id: number }) {
     setMenu(false)
     setChosen(null)
     setPlacing(kind)
+    setMark(null)
     useGame.getState().setPlacing(true)
     world.current?.startPlacing(kind).catch(() => cancel(true))
   }
@@ -160,7 +163,7 @@ export default function CityView({ id }: { id: number }) {
     setMenu(back)
   }
   const build = () => {
-    if (!preview?.placed || !preview.check.ok || !useGame.getState().place(id, preview.placed, preview.check.cost)) return
+    if (!preview?.placed || !preview.check.ok || !useGame.getState().place(id, { ...preview.placed, ...(mark && { bridge: mark }) }, preview.check.cost)) return
     const again = isBridge(preview.kind) || preview.kind === 'rail_bridge'
     cancel(again)
   }
@@ -275,7 +278,7 @@ export default function CityView({ id }: { id: number }) {
             </div>
           )}
           {placing ? (
-            <PlacingCard kind={placing} preview={preview} onTurn={(step) => world.current?.turnPlacing(step)} onCancel={() => cancel(true)} onBuild={build} />
+            <PlacingCard kind={placing} preview={preview} world={world.current} mark={mark} onMark={setMark} onTurn={(step) => world.current?.turnPlacing(step)} onCancel={() => cancel(true)} onBuild={build} />
           ) : menu ? (
             <BuildMenu
               id={id}

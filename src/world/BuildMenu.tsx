@@ -6,7 +6,9 @@ import { gain, nextLevel, refund, whyKeep, type City, type Placed } from '../gam
 import { amount, Close, Coin, perDay } from '../ui/bits'
 import { useGame, type Room } from '../ui/store'
 import { StopNumbers, UpgradeOffer } from './Upgrade'
-import type { Preview } from './world'
+import { isAnyBridge, type BridgeMark } from '../game/bridges'
+import { BridgeAbout, BridgeChoice } from './Bridges'
+import type { CityWorld, Preview } from './world'
 
 const GROUPS: { id: Group; name: string }[] = [
   { id: 'services', name: 'Services' },
@@ -52,8 +54,8 @@ export function BuildMenu({ id, onPick, onShow, onClose }: { id: number; onPick:
         <p className="hint">Government buildings stand only in your capital.</p>
       ) : (
         <ul>
-          {KINDS.filter((k) => BUILDS[k].group === group).map((kind) => {
-            const { name, about } = BUILDS[kind]
+          {KINDS.filter((k) => BUILDS[k].group === group && (!isBridge(k) || k === 'bridge_beam')).map((kind) => {
+            const { name, about } = isBridge(kind) ? ROAD_BRIDGE : BUILDS[kind]
             const { cost: list, perMetre } = numbers(kind)
             const cost = Math.round(list * statePart(useGame.getState().game, kind))
             const built = isService(kind) && city.placed.find((p) => p.kind === kind)
@@ -62,7 +64,7 @@ export function BuildMenu({ id, onPick, onShow, onClose }: { id: number; onPick:
             return (
               <li key={kind}>
                 <button disabled={!!why} onClick={() => (stands ? onShow(stands) : onPick(kind))}>
-                  <img src={`${import.meta.env.BASE_URL}thumbs/${kind}.webp`} alt="" width="96" height="64" loading="lazy" />
+                  <img src={`${import.meta.env.BASE_URL}thumbs/${isBridge(kind) ? 'bridge' : kind}.webp`} alt="" width="96" height="64" loading="lazy" />
                   <span className="words">
                     <span className="row">
                       <strong>{name}</strong>
@@ -78,7 +80,7 @@ export function BuildMenu({ id, onPick, onShow, onClose }: { id: number; onPick:
                       </span>
                     </span>
                     <span>{why || (stands ? 'Built. Make it bigger or repair it.' : about)}</span>
-                    {!why && !stands && <Gain city={city} kind={kind} />}
+                    {!why && !stands && !isBridge(kind) && <Gain city={city} kind={kind} />}
                   </span>
                 </button>
               </li>
@@ -90,26 +92,34 @@ export function BuildMenu({ id, onPick, onShow, onClose }: { id: number; onPick:
   )
 }
 
+/** The type is chosen when the place is known. */
+const ROAD_BRIDGE = { name: 'Road bridge', about: 'Five types and always three new designs. You give it a name.' }
+
 interface PlacingProps {
   kind: Kind
   preview: Preview | null
+  world: CityWorld | null
+  mark: BridgeMark | null
+  onMark: (mark: BridgeMark) => void
   onTurn: (step: number) => void
   onCancel: () => void
   onBuild: () => void
 }
 
-export function PlacingCard({ kind, preview, onTurn, onCancel, onBuild }: PlacingProps) {
+export function PlacingCard({ kind: picked, preview, world, mark, onMark, onTurn, onCancel, onBuild }: PlacingProps) {
   const money = useGame((s) => s.game.money)
   const card = useRef<HTMLElement>(null)
   useEffect(() => card.current?.focus({ preventScroll: true }), [])
-  const { name } = BUILDS[kind]
+  // Another type of bridge is another kind of building.
+  const kind = preview?.kind ?? picked
+  const { name } = isBridge(kind) ? ROAD_BRIDGE : BUILDS[kind]
   const check = preview?.check
   const placed = preview?.placed
   const cost = check ? Math.round(check.cost * statePart(useGame.getState().game, kind)) : 0
   const poor = check?.ok && cost > money ? `You need ${amount(cost - money)} more money.` : ''
   const step = kind === 'airport' ? Math.PI / 8 : Math.PI / 2
   const turns = !!placed && !isBridge(kind) && kind !== 'rail_bridge' && kind !== 'station' && kind !== 'port'
-  const how = kind === 'rail_bridge' ? 'This is where your railway meets the river.' : isBridge(kind) ? 'Tap a yellow place on the river, or drag the bridge there.' : kind === 'rail' ? 'Tap or drag to choose another line.' : 'Tap a place or drag the building.'
+  const how = kind === 'rail_bridge' ? 'This is where your railway meets the river.' : isBridge(kind) ? 'Tap a yellow place on the river to move it.' : kind === 'rail' ? 'Tap or drag to choose another line.' : 'Tap a place or drag the building.'
   return (
     <section ref={card} className="card inside placing" tabIndex={-1} aria-label={`Place: ${name}`}>
       <h2>
@@ -123,7 +133,8 @@ export function PlacingCard({ kind, preview, onTurn, onCancel, onBuild }: Placin
       <p className={check && (!check.ok || poor) ? 'problem' : 'fine'} role="status">
         {!check ? 'Looking for a good place' : poor || check.text || 'This is a good place.'}
       </p>
-      {placed && <p className="hint">{how}</p>}
+      {placed && !(isAnyBridge(kind) && !check?.ok) && <p className="hint">{how}</p>}
+      {placed && isAnyBridge(kind) && world && <BridgeChoice preview={preview} world={world} mark={mark} onMark={onMark} />}
       <div className="buttons">
         {turns && kind === 'rail' && (
           <button aria-label="Change direction" title="Change direction" onClick={() => onTurn(step)}>
@@ -181,10 +192,10 @@ export function BuiltCard({ id, placed: tapped, onTrains, onClose }: { id: numbe
     )
   }
   return (
-    <section className="card inside" aria-label={BUILDS[kind].name}>
+    <section className="card inside" aria-label={placed.bridge?.name ?? BUILDS[kind].name}>
       <Close onClick={onClose} />
-      <h2>{BUILDS[kind].name}</h2>
-      {stop ? <StopNumbers id={id} placed={placed} /> : <p>{BUILDS[kind].about}</p>}
+      <h2>{placed.bridge?.name ?? BUILDS[kind].name}</h2>
+      {stop ? <StopNumbers id={id} placed={placed} /> : placed.bridge ? <BridgeAbout key={placed.bridge.name} id={id} placed={placed} /> : <p>{BUILDS[kind].about}</p>}
       <p>
         {kind === 'army' ? `Size ${sizeOf(placed)} of ${sizesOf(kind)}, trains up to ${amount(ARMY_BASE.soldiers[sizeOf(placed) - 1])} soldiers. It costs ${amount(ARMY_BASE.upkeep[sizeOf(placed) - 1])} a day, and more for each soldier.` : isService(kind) ? `Size ${sizeOf(placed)} of ${SERVICE.serves.length}, for ${amount(SERVICE.serves[sizeOf(placed) - 1])} people.` : !stop && <Gain city={without} kind={kind} />}
         {worn > WEAR.fine && <b className="minus"> {Math.round(worn * 100)}% worn out, so it does less.</b>}

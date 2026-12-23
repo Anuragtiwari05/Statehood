@@ -24,11 +24,6 @@ All from Sketchfab under the [Creative Commons Attribution 4.0](https://creative
 | `atc_tower` | [Johannesburg airport tower](https://sketchfab.com/3d-models/73b6b31df5fc444da63e64b708e97c3e) | Martin Mikulić |
 | `barracks` | [Barracks](https://sketchfab.com/3d-models/eab5bdb2d4784118834e72b25404632a) | Oakioats |
 | `birch` | [Birch tree](https://sketchfab.com/3d-models/aa842dffd9654d33b8b91170ce83c172) | evolveduk |
-| `bridge_arch` | [Bridge winter](https://sketchfab.com/3d-models/aa2336ee78dd4de580822bbcf3a7ca5f) | TheDrone |
-| `bridge_beam` | [Modular Road Bridge](https://sketchfab.com/3d-models/f14e768fde1d4d4d9ef8886ca55cfc03) | VectorMan |
-| `bridge_cable` | [Calatrava Bridge](https://sketchfab.com/3d-models/0a2f33a05ac44474861f77afb796fb17) | Steven Samuel |
-| `bridge_susp` | [Golden Gate Bridge](https://sketchfab.com/3d-models/a0ee5a9c285849c0819af5f366be3835) | JuanG3D |
-| `bridge_truss` | [Railway Bridge 76m](https://sketchfab.com/3d-models/cace9b79f46f4e99bc76c0d6bbc1e8fc) | Szakal |
 | `cars` | [Generic passenger car pack](https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5) | Comrade1280 |
 | `clock_tower` | [Big Ben](https://sketchfab.com/3d-models/c8c3917864624058831ca02ac229fb12) | focara |
 | `coach` | [Indian Express Train | Passenger Compartment](https://sketchfab.com/3d-models/1e5e4bd92b3b4da092af1ee3c802d3d8) | Prabhu Ram |

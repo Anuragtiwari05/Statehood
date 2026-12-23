@@ -1,4 +1,5 @@
 import { PEOPLE, POLITICS, SERVICE } from './balance'
+import { giveDesigns } from './bridges'
 import { SERVICES } from './builds'
 import { SAVE_VERSION, totalPopulation, type City, type Game } from './game'
 import { newGov, type Gov } from './gov'
@@ -87,7 +88,7 @@ export function upgrade(old: Game): Game {
     const lines = () => railways.filter((r) => r.a === c.id || r.b === c.id).length
     return old ? { ...c, placed: c.placed.map((p) => (p.size ? p : p.kind === 'station' ? { ...p, size: levelFor(lines()) } : p.kind === 'airport' ? { ...p, size: 2 } : p)) } : c
   }
-  const game = { ...old, cities: old.cities.map(levels), railways, trains: old.trains ?? railways.map(firstTrain), works: old.works ?? [], gov, world: old.world ?? newWorld() }
+  const game = giveDesigns({ ...old, cities: old.cities.map(levels), railways, trains: old.trains ?? railways.map(firstTrain), works: old.works ?? [], gov, world: old.world ?? newWorld() })
   if (game.villages !== undefined) return game
   return {
     ...game,

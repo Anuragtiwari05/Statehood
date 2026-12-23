@@ -1,12 +1,14 @@
 import type { Relief } from '../game/cityLand'
 import { grownTo, sizeOf } from '../game/builds'
-import { STATION_OFF, type RailPath } from '../game/cityLines'
+import { designOf, isAnyBridge, typeOf } from '../game/bridges'
+import { RAIL_BRIDGE, STATION_OFF, TRACK_OFF, type RailPath } from '../game/cityLines'
 import { throat, type Plan } from '../game/cityPlan'
 import type { Placed } from '../game/game'
 import { clamp, smoothstep } from '../game/noise'
 import { airportBody } from './airportBody'
+import { bridgeBody } from './bridgeBody'
 import { flatTurn, type Bend, type Builder } from './built'
-import { siteLevel } from './ground'
+import { BRIDGE_HEIGHT, siteLevel } from './ground'
 import { extraTracks, stationBody } from './stationBody'
 
 /** A thing made in code, and how it lies on the ground. */
@@ -82,7 +84,44 @@ export function sideTracks(station: Placed, rail: RailPath): ((n: number) => num
   })
 }
 
+/** Metres of a bridge that lie on each bank. */
+const ASHORE = 7
+
+/** A bridge over the river, for a road or for the railway. */
+function bridgeOf(placed: Placed, plan: Plan): Body | null {
+  const design = designOf({ type: typeOf(placed), seed: placed.bridge?.seed ?? 1 })
+  const id = `${placed.kind} ${placed.x} ${placed.z} ${design.type} ${design.seed}`
+  const tall = { beam: 8, arch: 34, truss: 16, cable: 48, susp: 34 }[design.type]
+  if (placed.kind === 'rail_bridge') {
+    const way = plan.rail?.gaps.find((g) => g.id === placed.line)?.way
+    if (!way) return null
+    const along = [0]
+    for (let n = 1; n < way.length; n++) along.push(along[n - 1] + Math.hypot(way[n][0] - way[n - 1][0], way[n][1] - way[n - 1][1]))
+    const long = along.at(-1)!
+    const bend: Bend = (x, y, z) => {
+      const s = x + long / 2
+      let n = 1
+      while (n < way.length - 1 && along[n] < s) n++
+      const [a, b] = [way[n - 1], way[n]]
+      const t = (s - along[n - 1]) / (along[n] - along[n - 1])
+      const turn = -Math.atan2(b[1] - a[1], b[0] - a[0])
+      return { x: a[0] + (b[0] - a[0]) * t + z * Math.sin(turn), y, z: a[1] + (b[1] - a[1]) * t + z * Math.cos(turn), turn }
+    }
+    const mid = bend(0, 0, 0)
+    return { id, build: bridgeBody(design, { long, half: TRACK_OFF + 3, deck: RAIL_BRIDGE - 0.35, rail: true }), bend, x: mid.x, y: 0, z: mid.z, high: tall }
+  }
+  const crossing = plan.crossings.find((c) => c.id === placed.line)
+  if (!crossing) return null
+  const { a, b, banks, roads } = crossing
+  const whole = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const [t0, t1] = [Math.max(0, banks[0] - ASHORE / whole), Math.min(1, banks[1] + ASHORE / whole)]
+  const t = (t0 + t1) / 2
+  const [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+  return { id, build: bridgeBody(design, { long: whole * (t1 - t0), half: roads[0].half, deck: BRIDGE_HEIGHT, rail: false }), bend: flatTurn(x, 0, z, -Math.atan2(b[1] - a[1], b[0] - a[0])), x, y: 0, z, high: tall }
+}
+
 export function bodiesOf(placed: Placed, land: Relief, plan: Plan): Body[] {
+  if (isAnyBridge(placed.kind)) return [bridgeOf(placed, plan)].flatMap((b) => b ?? [])
   if (placed.kind === 'station' && plan.rail) {
     const { at } = stationLine(placed, plan.rail)
     const y = siteLevel(placed, land)

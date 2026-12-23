@@ -405,41 +405,6 @@
     "page": "https://sketchfab.com/3d-models/0c37b0f92cb54e07a1e1c6c3df9f8439",
     "uid": "0c37b0f92cb54e07a1e1c6c3df9f8439"
   },
-  "bridge_beam": {
-    "name": "Modular Road Bridge",
-    "author": "VectorMan",
-    "licence": "CC Attribution",
-    "page": "https://sketchfab.com/3d-models/f14e768fde1d4d4d9ef8886ca55cfc03",
-    "uid": "f14e768fde1d4d4d9ef8886ca55cfc03"
-  },
-  "bridge_arch": {
-    "name": "Bridge winter",
-    "author": "TheDrone",
-    "licence": "CC Attribution",
-    "page": "https://sketchfab.com/3d-models/aa2336ee78dd4de580822bbcf3a7ca5f",
-    "uid": "aa2336ee78dd4de580822bbcf3a7ca5f"
-  },
-  "bridge_truss": {
-    "name": "Railway Bridge 76m",
-    "author": "Szakal",
-    "licence": "CC Attribution",
-    "page": "https://sketchfab.com/3d-models/cace9b79f46f4e99bc76c0d6bbc1e8fc",
-    "uid": "cace9b79f46f4e99bc76c0d6bbc1e8fc"
-  },
-  "bridge_cable": {
-    "name": "Calatrava Bridge",
-    "author": "Steven Samuel",
-    "licence": "CC Attribution",
-    "page": "https://sketchfab.com/3d-models/0a2f33a05ac44474861f77afb796fb17",
-    "uid": "0a2f33a05ac44474861f77afb796fb17"
-  },
-  "bridge_susp": {
-    "name": "Golden Gate Bridge",
-    "author": "JuanG3D",
-    "licence": "CC Attribution",
-    "page": "https://sketchfab.com/3d-models/a0ee5a9c285849c0819af5f366be3835",
-    "uid": "a0ee5a9c285849c0819af5f366be3835"
-  },
   "hospital": {
     "name": "Hospital Building",
     "author": "Sba Stuff",
