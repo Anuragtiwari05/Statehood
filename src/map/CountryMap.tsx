@@ -180,7 +180,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       // The lines of moving people walk while the clock runs. Twenty pictures a second are enough for them.
       const walking = s.game.cities.length > 0 && !s.draft && !s.line
       const running = walking && !calm && s.speed > 0 && !s.placing && s.room === null
-      if (running && now > nextStep && flowsOf(s.game).lines.length) {
+      if (running && s.walkers && now > nextStep && flowsOf(s.game).lines.length) {
         step += Math.min(100, now - stepAt)
         stepAt = now
         nextStep = now + 48
@@ -196,7 +196,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
           open: s.game.cities.filter((c) => c.id !== l.from && hasStation(c) && !lineBetween(s.game.railways, l.from, c.id)).map((c) => c.id),
         }
         const chosen = s.game.railways.find((r) => r.id === s.railway) ?? null
-        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, works: s.game.works, work: s.work, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now, flows: walking ? { flows: flowsOf(s.game), game: s.game, step } : null, war: s.game.cities.length ? () => drawWar(o, view, screen, s.game, s.army, s.site, now) : undefined })
+        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, works: s.game.works, work: s.work, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now, flows: walking ? { flows: flowsOf(s.game), game: s.game, step, lines: s.walkers } : null, war: s.game.cities.length ? () => drawWar(o, view, screen, s.game, s.army, s.site, now) : undefined })
         dirtyTop = moving
       }
     }

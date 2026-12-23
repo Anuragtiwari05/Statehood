@@ -9,6 +9,7 @@ import { checkWork, depositAt, farmLand, workCost, WORK_NAMES } from '../game/wo
 import { coastDistance } from '../game/land'
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
+import { flowsOf } from '../map/flows'
 import { amount, Close, Coin, Face, Flag, Globe, perDay, Person, Pillars, Shield } from './bits'
 import { Government } from './Government'
 import { CityLife, CityServices, LetterNote, otherThings, ScoreParts, WeatherNote } from './LifeCards'
@@ -164,6 +165,31 @@ function SpotCard() {
       </button>
       {workButton}
     </section>
+  )
+}
+
+/** Shows or hides the lines of moving people, and says what they are. */
+function Walkers() {
+  const on = useGame((s) => s.walkers)
+  const game = useGame((s) => s.game)
+  const { lines } = flowsOf(game)
+  const [come, go] = [lines.some((l) => l.good), lines.some((l) => !l.good)]
+  const name = on ? 'Hide the lines of moving people' : 'Show the lines of moving people'
+  return (
+    <>
+      <button aria-label={name} title={name} aria-pressed={on} onClick={() => useGame.getState().setWalkers(!on)}>
+        <svg viewBox="0 0 20 20" width="19" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 14C6 7 10.500 6.500 16 8.500" strokeDasharray="3 3.600" />
+          <path d="M12.500 5l4.500 3.700-5 2.800" />
+        </svg>
+      </button>
+      {on && (come || go) && (
+        <ul className="key">
+          {come && <li>People move to a city</li>}
+          {go && <li className="minus">People leave a city</li>}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -502,6 +528,7 @@ export function App() {
                 <path d="M3 10l7-6 7 6M5.5 8.5V16h9V8.5" />
               </svg>
             </button>
+            {!none && <Walkers />}
           </div>
           {!drafting && !planning && <StartOver />}
           <div className="dock">

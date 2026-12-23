@@ -50,6 +50,9 @@ interface State {
   /** The army that waits for an order, and the place of a country that the player tapped. */
   army: number | null
   site: string | null
+  /** The map shows people on the move. */
+  walkers: boolean
+  setWalkers: (walkers: boolean) => void
   /** The leader on the phone. */
   call: number | null
   /** The city whose station or airport the player is in, and which of the two. */
@@ -157,6 +160,15 @@ export const useGame = create<State>((set, get) => {
     work: null,
     army: null,
     site: null,
+    walkers: !globalThis.localStorage || localStorage.getItem('statehood-walkers') !== 'off',
+    setWalkers: (walkers) => {
+      set({ walkers })
+      try {
+        localStorage.setItem('statehood-walkers', walkers ? 'on' : 'off')
+      } catch {
+        // Only this visit then.
+      }
+    },
     call: null,
     room: null,
     station: null,

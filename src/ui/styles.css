@@ -47,6 +47,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .zoom button { width: 44px; padding: 0; border: 0; font-size: 1.5rem; line-height: 1; }
 .zoom button { display: grid; place-items: center; border-radius: 0; }
 .zoom button + button { border-top: 1px solid var(--rule); }
+.zoom button[aria-pressed='false'] { color: var(--soft); opacity: 0.6; }
+/* What the lines on the map mean */
+.key { position: absolute; right: 0; top: calc(100% + 8px); margin: 0; padding: 5px 10px; list-style: none; width: max-content; background: rgb(251 245 230 / 0.9); border-radius: 6px; font-size: 0.86rem; line-height: 1.5; color: var(--good); font-weight: 700; pointer-events: none; }
+.key li::before { content: ''; display: inline-block; width: 22px; margin-right: 7px; border-top: 2.5px dashed currentColor; vertical-align: 0.24em; }
+.key .minus { color: var(--bad); }
 
 .quiet, .ask { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); background: var(--paper); }
 .quiet { font-weight: 500; border-color: transparent; }
@@ -249,6 +254,7 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
   .start { border-width: 1.5px; border-radius: 8px; }
   .zoom, .dock { top: auto; }
   .zoom { top: calc(var(--bar, 98px) + 8px); }
+  .key { position: fixed; right: 12px; top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); }
   .quiet { bottom: auto; right: auto; left: 14px; top: calc(var(--bar, 98px) + 8px); }
   .ask { bottom: auto; left: 14px; right: 14px; top: calc(var(--bar, 98px) + 8px); }
   .dock { left: 0; right: 0; bottom: 0; width: auto; gap: 0; }

@@ -67,13 +67,13 @@ export function drawFlows(g: CanvasRenderingContext2D, v: View, s: Screen, flows
       return [p[0] + ((middle[0] - p[0]) / d) * cut, p[1] + ((middle[1] - p[1]) / d) * cut]
     }
     const [from, to] = [towards(a, edge(l.from)), towards(b, edge(l.to))]
-    const wide = Math.min(4.2, 1.5 + Math.log10(1 + l.count * 30) * 0.7)
+    const wide = Math.min(2.7, 1 + Math.log10(1 + l.count * 30) * 0.42)
     const color = l.good ? INK.good : INK.bad
     g.beginPath()
     g.moveTo(from[0], from[1])
     g.quadraticCurveTo(middle[0], middle[1], to[0], to[1])
-    g.strokeStyle = 'rgba(251,245,230,0.6)'
-    g.lineWidth = wide + 2.4
+    g.strokeStyle = 'rgba(251,245,230,0.42)'
+    g.lineWidth = wide + 1.8
     g.stroke()
     g.setLineDash([wide * 1.6, wide * 3.2])
     g.lineDashOffset = -step * 0.028
@@ -87,7 +87,7 @@ export function drawFlows(g: CanvasRenderingContext2D, v: View, s: Screen, flows
     g.translate(to[0], to[1])
     g.rotate(turn)
     g.beginPath()
-    const big = 5 + wide
+    const big = 4.2 + wide
     g.moveTo(big * 0.7, 0)
     g.lineTo(-big * 0.6, big * 0.62)
     g.lineTo(-big * 0.6, -big * 0.62)

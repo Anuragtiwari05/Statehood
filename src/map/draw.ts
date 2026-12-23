@@ -319,7 +319,7 @@ function cityLabel(g: Ctx, x: number, y: number, name: string, count: string, bi
 }
 
 /** Cities, the chosen spot and the circle of a new city. Drawn again whenever the game moves on. */
-export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; works: Work[]; work: number | null; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number; war?: () => boolean; flows?: { flows: Flows; game: Game; step: number } | null }) {
+export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; works: Work[]; work: number | null; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number; war?: () => boolean; flows?: { flows: Flows; game: Game; step: number; lines: boolean } | null }) {
   g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
   g.clearRect(0, 0, s.width, s.height)
   let moving = false
@@ -374,7 +374,7 @@ export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[];
     g.stroke()
     g.setLineDash([])
   }
-  if (state.flows) drawFlows(g, v, s, state.flows.flows, state.flows.game, state.flows.step)
+  if (state.flows?.lines) drawFlows(g, v, s, state.flows.flows, state.flows.game, state.flows.step)
   // What lies in the ground, and the farms and mines.
   for (const d of DEPOSITS) {
     if (v.scale < 5 || !state.cities.length || state.works.some((w) => w.x === d.x && w.z === d.z)) continue
