@@ -14,13 +14,17 @@ Tap a railway station and press **Enter** to walk through it: ticket hall, platf
 
 Every city has a **score** from 0 to 100. People move to better places, so a good city grows and a bad one shrinks. Tap a city to see its score, how fast it grows and its two biggest problems. Press **Services** to build power, water, hospital, school, police, cleaning and a factory, and to make them bigger when the city grows. Drought, heat and heavy rain come with a warning 10 days before.
 
+Green lines on the map show people who move to a city, red lines show people who leave one. The button with the small arrow hides them. In a city, tap the ground to see that part of the city: its score, why it is good or bad, and how many houses are being built or stand empty.
+
+Stations and airports have four levels. Tap one in a city and press **Upgrade** to see before and after, the price and the building time.
+
 Tap empty land on the map to build a **farm**, or a marked place to dig for coal, iron or oil. Buildings wear out and need **repairs**.
 
-The **Government** button at the top opens the letters from your people and the seven government buildings: vote on bills in Parliament, set the interest rate, the tax and the yearly budget, and read the history book. Each building has a real 3D room inside: press **Look around**.
+The **Government** button at the top opens the letters from your people and the seven government buildings: vote on bills in Parliament, set the interest rate, the tax and the yearly budget, and read the history book. **Chief ministers** shows your states: who rules them, if they support you, and what you can do for them. Each building has a real 3D room inside: press **Look around**.
 
 Every four years there is an **election**. Give speeches, make promises, and keep them. In the PM's office you name your country and choose how you govern.
 
-The **World** button opens your four neighbours: call them, visit them, trade, borrow, and answer what they do. If it comes to **war**, tap one of your armies on the map and then a target.
+The **World** button opens your four neighbours: call them, visit them, trade, borrow, and answer what they do. General Varko can build a dam on the river that waters your farms. If it comes to **war**, tap one of your armies on the map and then a target.
 
 To see 20 years with five cities in numbers: set `SHOW=1` and run `npx vitest run src/game/growth.test.ts`.
 

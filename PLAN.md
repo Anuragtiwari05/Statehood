@@ -76,7 +76,7 @@ Build -> earn -> people ask for more -> you decide -> build again, while the nei
 - Zoom smoothly from the map into a full 3D city, with detailed models, good light, shadows, and day and night.
 - The land matches the map: sea, river or hills in the same place.
 - Main roads are already there. Nothing is reserved for the railway line, station, airport or port: the player, as the government, chooses where they go.
-- Roads stop at the river. The player builds each bridge and picks its type: normal, stone arch, steel, cable or suspension. A bridge opens the land on the other side, and people build there only after that.
+- Roads stop at the river. The player builds each bridge and picks its type: suspension, cable-stayed, arch, truss or beam (see section 5a). A bridge opens the land on the other side, and people build there only after that.
 - A station stands beside the railway line, and a port only on the coast. Houses in the way move, which costs a little more. Main roads stay.
 - A "Back to map" button is always visible.
 - 3D loads only after Enter and is cleared from memory on exit.
@@ -87,9 +87,13 @@ Build -> earn -> people ask for more -> you decide -> build again, while the nei
 - A capital near a border is risky.
 - **Shared river:** a country upstream can build a dam, and farms downstream get less water.
 
+**Built so far:** Darya-e-Sitara comes from the snow of Sangistan, runs through a gap in the mountains into the player's lake, crosses the country and ends in Zarkhez. After day 240 General Varko can start a dam. It takes 150 days, and then keeps 60% of the water: farms close to the river grow up to 42% less, and on the map the river gets thin. The player can pay for the water (one year each time, free when he trusts the player), warn him (with a strong army he builds only a small dam) or let him. In a war no water deal counts. When Sangistan falls, the dam belongs to the player. Madam Zeyra, who is last on the river, asks for more water when the player has many farms on it: share it, sell it or say no.
+
 ### States
 - The country is divided into states. Each has a mood (0 to 100) and a chief minister who supports or opposes you.
 - People can demand a new state. If you agree, you bring a bill, name the state and choose its capital. When it passes, its border and name appear on the map. (Drawing the border by hand can come later.)
+
+**Built so far:** all of this, under **Government > Chief ministers**. Each state has a chief minister with a name, a face, a party and a support from 0 to 100, which follows the happiness of the state. From 60 up they support the player: 3% more money from the state, and votes in parliament. Below 40 they are against the player and hold back 5%. The player can give money to the state, make a promise, or send a chief minister home. The last one makes people angry, and the Supreme court stops it when the state is not unhappy enough. An unhappy chief minister writes a letter. An election can bring the other party into a state. A new state gets its own chief minister.
 
 ---
 
@@ -138,9 +142,11 @@ If utilities are below 30, the score cannot go above 40.
 - **Growing:** building sites, taller buildings, more traffic, more lights.
 - **Shrinking:** empty buildings, dark windows, closed shops. The worst localities empty first.
 
+**Built so far:** all of this. A locality is the land between four main roads. Each has its own name, such as Purana Shehr or Chandni Bazaar. Tap the ground in a city to see its card: score, what is good and bad there, buildings, empty houses and building sites. A station, hospital, school, police station, park, water and the middle of the city are good for a locality. A power station, factory, cleaning depot, army base and airport beside it are bad. New houses come first near a station, a hospital or a school that was built after this rule. Up to 12 building sites stand at one time, with a crane at the tall ones. Empty houses are grey, have boards in some windows, and stay dark at night.
+
 ### What the player sees
 - **City card:** score, growth rate with an up or down arrow, people arriving and leaving, and the top 2 problems in simple words.
-- **Country map:** a green or red arrow on each city, and thin moving lines that show where people are going.
+- **Country map:** a green or red arrow on each city, and thin moving lines that show where people are going: green for people who move to a city, red for people who leave one. A short note on the map says so, and a button hides the lines.
 
 All numbers are in `src/game/balance.ts`.
 
@@ -203,13 +209,13 @@ A bad line can be extended or closed. Closing it makes that state angry. Lines n
 
 ## 5a. Stations and airports from the inside, upgrades, and unique bridges
 
-Every number of this section is in `balance.ts`.
+Every number of this section is in `balance.ts`. **All of it is built.**
 
 ### Going inside
 - Tap a station or airport in a city. A card shows its level, daily passengers, money per day, **Enter** and **Upgrade**.
 - Enter opens a detailed 3D interior. The player looks around, zooms, switches floors and goes back. It is loaded only on Enter and cleared on exit.
 - **Station:** platforms, tracks, trains arriving and leaving, ticket hall, waiting area, shops, signs, train timing board.
-- **Airport:** check-in, security, waiting area, gates, shops, flight board, and planes visible through the glass.
+- **Airport:** check-in, security, waiting area, gates, shops, flight board, and planes visible through the glass. Planes land and leave by the flight board. The bag scanners and counters are made in code, because there was no free model with a good licence.
 
 ### Station upgrades
 | Level | Platforms | Look | Cost |
@@ -242,6 +248,7 @@ Each platform handles one railway line, so more platforms let the player join mo
 - A new design is compared with every bridge that stands. If fewer than 3 of these features are clearly different, the game makes another one.
 - The player picks one of 3 designs and names the bridge.
 - Bridges may be built in code, with real proportions and realistic steel, concrete and cables.
+- A railway bridge can be a truss, an arch or a beam. Names are Urdu, such as Pul-e-Noor, and the player can change them.
 
 ### Order of building
 1. Station inside. 2. Station upgrades. 3. Airport. 4. Bridges. After each step: test, screenshots at every level, show the player. At least 30 frames per second on a phone.
@@ -503,11 +510,11 @@ Built in this order, and shown after each step:
 3. Placing railway line, station, airport, port, bridges and government buildings.
 4. Joining two cities by rail and earning money from it.
 
-All four steps are done. The city score, services and weather rules are done and stand on the city card. Services, army base, farms, mines and repairs are done too. Still to come: arrows and moving lines on the map, then localities, building sites and empty houses in the 3D city. Saving and time away work from step 1.
+All four steps are done. The city score, services and weather rules are done and stand on the city card. Services, army base, farms, mines and repairs are done too, and so are the arrows and moving lines on the map, localities, building sites and empty houses. Saving and time away work from step 1.
 **Done when:** founding cities, joining them and watching money and people grow feels fun.
 
 ### Stage 2: People
-States, moods, chief ministers, demands, new state borders. *Done except chief ministers.*
+States, moods, chief ministers, demands, new state borders. *Done.*
 **Done when:** the player has to say no to someone and feels it.
 
 ### Stage 3: Politics
@@ -515,7 +522,7 @@ Government types, three parliament designs, government buildings, bills, central
 **Done when:** a bill can fail and the player wants to try again.
 
 ### Stage 4: Neighbours
-Leaders, calls, visits, trade, notifications, tension meter, shared river, disputed port, world council, sanctions. *Done except the shared river.*
+Leaders, calls, visits, trade, notifications, tension meter, shared river, disputed port, world council, sanctions. *Done.*
 **Done when:** the player trusts one leader and dislikes another.
 
 ### Stage 5: War
@@ -523,7 +530,7 @@ Armies, HP, targets, peace talks, captured land. *Done.*
 **Done when:** war is exciting but costs enough that peace is tempting.
 
 ### Stage 5a: Insides, upgrades and bridges
-Section 5a, in its own order.
+Section 5a, in its own order. *Done.*
 **Done when:** every station, airport and bridge is a place worth looking at.
 
 ### Stage 6: Big finish
