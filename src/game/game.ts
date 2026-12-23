@@ -1,5 +1,5 @@
 import { areaKm2, cityCapacity } from './area'
-import { BRIDGE, CITY, LEVELS, MONEY, PEOPLE, PLACING, TIME } from './balance'
+import { BRIDGE, CITY, LEVELS, LOCAL, MONEY, PEOPLE, PLACING, TIME } from './balance'
 import { allBridges, bridgeName, designOf, differences, isAnyBridge, newDesigns, RAIL_TYPES, typeOf, type BridgeMark } from './bridges'
 import { biggerCost, buildCost, BUILDS, groundOf, isBridge, isKind, isService, isStop, levelsOf, sizeOf, whyNot } from './builds'
 import { overlap, siteShape } from './cityLines'
@@ -36,6 +36,8 @@ export interface Placed {
   worn?: number
   /** The style of the parliament. */
   look?: string
+  /** New houses are built near it first. */
+  draws?: boolean
   /** The design and the name of a bridge. */
   bridge?: BridgeMark
   /** Work on the next level of a station or airport: the first day, and the day it is ready. */
@@ -228,7 +230,7 @@ export function placeBuilding(game: Game, id: number, placed: Placed, cost: numb
   if ((isBridge(placed.kind) || placed.kind === 'rail_bridge') && city.placed.some((p) => p.line === placed.line)) return null
   const mark = isAnyBridge(placed.kind) ? markFor(game, placed) : undefined
   if (mark === null) return null
-  const thing: Placed = { ...placed, ...(mark && { bridge: mark }), ...(placed.kind === 'parliament' && { look: game.gov.style }), ...(isStop(placed.kind) && { size: 1 }), paid: cost, people: Math.round(city.peak ?? city.population) }
+  const thing: Placed = { ...placed, ...(mark && { bridge: mark }), ...(placed.kind === 'parliament' && { look: game.gov.style }), ...(isStop(placed.kind) && { size: 1 }), ...(placed.kind in LOCAL.draws && { draws: true }), paid: cost, people: Math.round(city.peak ?? city.population) }
   const next = { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
   const { group, name } = BUILDS[placed.kind]
   if (mark) return remember(next, `${mark.name} crosses the river in ${city.name}.`, true)

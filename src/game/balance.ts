@@ -300,6 +300,47 @@ export const LAND = {
   plainHeight: 0.7,
 }
 
+/** Localities: the parts of a city, each with its own score. */
+export const LOCAL = {
+  /** What a building near by does to the score, and how far in metres. */
+  effects: {
+    station: { score: 14, reach: 650, text: 'The station is near.' },
+    hospital: { score: 7, reach: 650, text: 'The hospital is near.' },
+    school: { score: 6, reach: 600, text: 'The school is near.' },
+    police: { score: 4, reach: 600, text: 'The police are near.' },
+    parliament: { score: 5, reach: 500, text: 'Parliament is near.' },
+    power: { score: -14, reach: 450, text: 'Smoke of the power station.' },
+    factory: { score: -11, reach: 400, text: 'The factory is loud.' },
+    cleaning: { score: -7, reach: 300, text: 'Smell of the cleaning depot.' },
+    army: { score: -5, reach: 400, text: 'The army base is loud.' },
+    airport: { score: -9, reach: 850, text: 'Planes are loud.' },
+  } as Record<string, { score: number; reach: number; text: string }>,
+  park: 5,
+  water: 5,
+  waterReach: 260,
+  middle: 8,
+  edge: 5,
+  /** From this many people on, a hospital that is far away counts. */
+  farFrom: 5000,
+  /** New houses come nearer to these. Share of the distance. */
+  draws: { station: 0.4, hospital: 0.18, school: 0.18 } as Record<string, number>,
+  drawsReach: 750,
+  /** Building sites show what a city with this share of more people would have. */
+  steps: [0.012, 0.026, 0.045],
+  /** The most building sites that are shown at one time. */
+  sites: { low: 5, medium: 9, high: 12 },
+  /** No more than this share of the houses stands empty. */
+  mostEmpty: 0.6,
+}
+
+/** What the country map shows. */
+export const MAP = {
+  /** The most lines of moving people at one time. */
+  flows: 10,
+  /** People a month, so that a line is drawn. */
+  fewestMoving: 5,
+}
+
 /** Bridges. No two of them may look the same. */
 export const BRIDGE = {
   /** So many designs to pick from. */

@@ -8,6 +8,7 @@ import type { World } from '../game/nations'
 import { buildAtlas, MAP_HALF, stateLines, type Atlas } from './atlas'
 import { armyWidth, drawWar, shownSites } from './war'
 import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, workWidth, type Screen, type View } from './draw'
+import { flowsOf } from './flows'
 
 const MAX_SCALE = 64
 /** Fingers are less exact than a mouse. */
@@ -141,6 +142,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     watcher.observe(el)
     resize()
 
+    let [step, stepAt, nextStep] = [0, 0, 0]
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw)
       // The map rests while the 3D city covers it.
@@ -175,6 +177,15 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       } else if (dx || dy || grown !== 1) {
         page.current!.style.transform = `translate(${dx}px, ${dy}px) scale(${grown})`
       }
+      // The lines of moving people walk while the clock runs. Twenty pictures a second are enough for them.
+      const walking = s.game.cities.length > 0 && !s.draft && !s.line
+      const running = walking && !calm && s.speed > 0 && !s.placing && s.room === null
+      if (running && now > nextStep && flowsOf(s.game).lines.length) {
+        step += Math.min(100, now - stepAt)
+        stepAt = now
+        nextStep = now + 48
+        dirtyTop = true
+      }
       if (dirtyTop) {
         const d = s.draft
         const plan = d && { x: d.x, z: d.z, radius: d.radius, ok: checkSite(s.game, d.x, d.z, d.radius).ok }
@@ -185,7 +196,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
           open: s.game.cities.filter((c) => c.id !== l.from && hasStation(c) && !lineBetween(s.game.railways, l.from, c.id)).map((c) => c.id),
         }
         const chosen = s.game.railways.find((r) => r.id === s.railway) ?? null
-        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, works: s.game.works, work: s.work, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now, war: s.game.cities.length ? () => drawWar(o, view, screen, s.game, s.army, s.site, now) : undefined })
+        const moving = drawOverlay(o, view, screen, { cities: s.game.cities, works: s.game.works, work: s.work, selected: s.selected, spot: s.spot, plan, line, chosen, born: s.born, now, flows: walking ? { flows: flowsOf(s.game), game: s.game, step } : null, war: s.game.cities.length ? () => drawWar(o, view, screen, s.game, s.army, s.site, now) : undefined })
         dirtyTop = moving
       }
     }

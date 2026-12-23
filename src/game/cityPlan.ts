@@ -1,4 +1,4 @@
-import { CITY_VIEW as V, STATION } from './balance'
+import { CITY_VIEW as V, LOCAL, STATION } from './balance'
 import { BUILDS, groundOf, grownTo, isBridge, isKind, type Kind } from './builds'
 import type { Relief } from './cityLand'
 import { cityLines, isHome, MAIN_U, MAIN_V, overlap, RAIL_HALF, siteShape, STATION_OFF, type Lines, type RailPath, type Shape } from './cityLines'
@@ -119,7 +119,7 @@ export interface Tree {
 export interface Growth {
   roads: Set<string>
   /** Built quarters and what covers their ground. */
-  ground: Map<Quarter, 'garden' | 'paved' | 'park'>
+  ground: Map<Quarter, 'garden' | 'paved' | 'park' | 'earth'>
   buildings: Building[]
   trees: Tree[]
 }
@@ -292,7 +292,9 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
     const touched = new Set(open.filter((r) => !crossings.some((c) => c.roads.includes(r))).flatMap((r) => r.beside))
     return { open, quarters: blocks.filter((b) => touched.has(b.id)).flatMap((b) => b.quarters.filter((q): q is Quarter => q !== null)) }
   }
-  const byDistance = (a: Quarter, b: Quarter) => a.distance - b.distance
+  /** New houses like to stand near a station, a hospital or a school. */
+  const pulls = new Map<Quarter, number>()
+  const byDistance = (a: Quarter, b: Quarter) => a.distance * (pulls.get(a) ?? 1) - b.distance * (pulls.get(b) ?? 1)
 
   // Go through everything the player built, in that order. Houses that stood there already keep their place.
   const bridges = new Set<string>()
@@ -331,6 +333,14 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
       const g = groundOf(p)
       const own = [siteShape(g.x, g.z, g.turn, g.w - 3, g.d - 3), ...site.throat]
       for (const [q, s] of shapes) if (own.some((shape) => overlap(shape, s)) || (wayShape && overlap(wayShape, s))) closedQuarters.add(q)
+    }
+    const pull = p.draws ? LOCAL.draws[p.kind] : undefined
+    if (pull) {
+      for (const q of quarters) {
+        const [x, z] = at((q.u0 + q.u1) / 2, (q.v0 + q.v1) / 2)
+        const near = 1 - Math.hypot(x - p.x, z - p.z) / LOCAL.drawsReach
+        if (near > 0) pulls.set(q, (pulls.get(q) ?? 1) * (1 - pull * near))
+      }
     }
     // Used ground keeps its number in the row, so that the houses around it do not change.
     order = [...head, ...tail.filter((q) => !closedQuarters.has(q)).sort(byDistance)]
@@ -550,7 +560,7 @@ export function growCity(plan: Plan, population: number, seed: number): Growth {
         const [top, low] = [mine[side], mine[side + 2]]
         if (top && low && level + (lucky(side + 4) - 0.5) * 1.1 > 2) {
           const model = TOWERS[Math.floor(lucky(side + 6) * TOWERS.length)]
-          add(`${block.id}/${side}`, model, (top.u0 + top.u1) / 2 + (side ? -1.5 : 1.5), (block.v0 + block.v1) / 2, back(side), [top.u1 - top.u0 - walk - 1, block.v1 - block.v0 - 2 * walk], lucky(side + 8))
+          add(`${block.id}/s${side}`, model, (top.u0 + top.u1) / 2 + (side ? -1.5 : 1.5), (block.v0 + block.v1) / 2, back(side), [top.u1 - top.u0 - walk - 1, block.v1 - block.v0 - 2 * walk], lucky(side + 8))
           ground.set(top, 'paved')
           ground.set(low, 'paved')
           mine[side] = mine[side + 2] = null

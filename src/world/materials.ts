@@ -25,6 +25,12 @@ const WORLD_VERTEX: [string, string][] = [
   ['begin_vertex', 'vec4 placeAt = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nplaceAt = instanceMatrix * placeAt;\n#endif\nvPlace = (modelMatrix * placeAt).xyz;'],
 ]
 
+/** An empty house is marked with a dark tint that no other house has. */
+const HOUSE_VERTEX: [string, string][] = [
+  [WORLD_VERTEX[0][0], `${WORLD_VERTEX[0][1]}\nvarying float vEmpty;`],
+  [WORLD_VERTEX[1][0], `${WORLD_VERTEX[1][1]}\nvEmpty = 0.0;\n#ifdef USE_INSTANCING_COLOR\nvEmpty = step(instanceColor.r, 0.6);\n#endif`],
+]
+
 const HASH = `
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float smoothNoise(vec2 p) {
@@ -44,7 +50,10 @@ const WINDOWS = `
   float chance = hash21(room + floor(wallNormal.xz * 3.0) * 17.0);
   float lit = step(0.6, chance) * glass * upright * night;
   vec3 lamp = mix(vec3(1.0, 0.55, 0.2), vec3(1.0, 0.78, 0.5), step(0.84, chance));
-  totalEmissiveRadiance += lamp * lit * (0.25 + chance * 0.75) * 1.15;
+  totalEmissiveRadiance += lamp * lit * (0.25 + chance * 0.75) * 1.15 * (1.0 - vEmpty);
+  // Nobody lives here now: boards in the windows, and grey walls.
+  float boards = glass * upright * step(chance, 0.62) * (0.75 + 0.25 * step(0.2, fract(vPlace.y / 0.34)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(0.8, 0.77, 0.7), vec3(0.3, 0.21, 0.13), boards), vEmpty * 0.85);
 }`
 
 export function buildingMaterial(map: THREE.Texture | null, gain = 1, holes = false) {
@@ -53,9 +62,9 @@ export function buildingMaterial(map: THREE.Texture | null, gain = 1, holes = fa
     m,
     `building${!!map}${holes}`,
     { night: shared.night, glassLimit: { value: map ? 0.075 * gain : 0.06 } },
-    WORLD_VERTEX,
+    HOUSE_VERTEX,
     [
-      ['common', `varying vec3 vPlace;\nuniform float night;\nuniform float glassLimit;\n${HASH}`],
+      ['common', `varying vec3 vPlace;\nvarying float vEmpty;\nuniform float night;\nuniform float glassLimit;\n${HASH}`],
       ['emissivemap_fragment', WINDOWS],
     ],
   )
@@ -64,8 +73,8 @@ export function buildingMaterial(map: THREE.Texture | null, gain = 1, holes = fa
 /** Far buildings: simple blocks that carry pictures of the real model on their sides. */
 export function farBuildingMaterial(pictures: THREE.Texture, gain: number) {
   const m = new THREE.MeshStandardMaterial({ map: pictures, roughness: 0.75, metalness: 0 })
-  return extend(m, 'farBuilding', { night: shared.night, glassLimit: { value: 0.075 * gain } }, WORLD_VERTEX, [
-    ['common', `varying vec3 vPlace;\nuniform float night;\nuniform float glassLimit;\n${HASH}`],
+  return extend(m, 'farBuilding', { night: shared.night, glassLimit: { value: 0.075 * gain } }, HOUSE_VERTEX, [
+    ['common', `varying vec3 vPlace;\nvarying float vEmpty;\nuniform float night;\nuniform float glassLimit;\n${HASH}`],
     ['emissivemap_fragment', WINDOWS],
   ])
 }
@@ -273,7 +282,11 @@ export function padMaterial(t: { grass: THREE.Texture; pavers: THREE.Texture; co
   vec3 stone = mix(texture2D(tConcrete, p / 6.0).rgb, texture2D(tConcrete, p.yx / 29.0).rgb, 0.5) * 1.25;
   stone = mix(stone, vec3(0.4, 0.385, 0.35), 0.55);
   vec3 inside = vPad.z < 0.5 ? lawn : stone;
-  if (vPad.z > 1.5) {
+  if (vPad.z > 2.5) {
+    // Brown earth with the marks of trucks
+    float track = smoothstep(0.1, 0.5, abs(fract(p.x / 3.1 + sin(p.y / 17.0)) - 0.5));
+    inside = mix(vec3(0.3, 0.2, 0.12), vec3(0.42, 0.31, 0.2), smoothNoise(p / 2.3)) * (0.75 + 0.3 * track) * (0.8 + 0.4 * smoothNoise(p / 9.0));
+  } else if (vPad.z > 1.5) {
     // Winding paths through the park.
     float path = abs(vPad.x - 26.0 - sin(vPad.y / 9.0) * 7.0);
     path = min(path, abs(vPad.y - 24.0 - sin(vPad.x / 12.0) * 5.0));

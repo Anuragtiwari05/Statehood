@@ -1,4 +1,4 @@
-import { cityLevel, type City } from '../game/game'
+import { cityLevel, type City, type Game } from '../game/game'
 import { COUNTRIES } from '../game/countries'
 import { NEIGHBOUR_TOWNS } from '../game/land'
 import type { NewState } from '../game/gov'
@@ -6,6 +6,7 @@ import { groundAt, railwayRoute, type Railway } from '../game/railway'
 import { DEPOSITS, WORK_NAMES, type Work } from '../game/works'
 import { MAP_HALF, type Atlas } from './atlas'
 import { drawCity, drawDeposit, drawFlag, drawWork, iconSize, stamp } from './glyphs'
+import { drawArrow, drawFlows, type Flows } from './flows'
 import { EDGE, INK } from './ink'
 import { COUNTRY_NAMES, RANGE_NAMES, STATE_NAMES, WATER_NAMES, type Name } from './names'
 
@@ -314,10 +315,11 @@ function cityLabel(g: Ctx, x: number, y: number, name: string, count: string, bi
   }
   line(name, `${strong ? 700 : 500} ${big ? 19 : 14.5}px ${SERIF}`, 0, strong ? INK.line : INK.soft)
   if (count) line(count, `500 ${big ? 15 : 13}px ${SANS}`, big ? 16 : 14, strong ? '#44545b' : INK.soft)
+  return g.measureText(count).width
 }
 
 /** Cities, the chosen spot and the circle of a new city. Drawn again whenever the game moves on. */
-export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; works: Work[]; work: number | null; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number; war?: () => boolean }) {
+export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[]; works: Work[]; work: number | null; selected: number | null; spot: { x: number; z: number } | null; plan: Plan | null; line: LinePlan | null; chosen: Railway | null; born: Map<number, number>; now: number; war?: () => boolean; flows?: { flows: Flows; game: Game; step: number } | null }) {
   g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
   g.clearRect(0, 0, s.width, s.height)
   let moving = false
@@ -372,6 +374,7 @@ export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[];
     g.stroke()
     g.setLineDash([])
   }
+  if (state.flows) drawFlows(g, v, s, state.flows.flows, state.flows.game, state.flows.step)
   // What lies in the ground, and the farms and mines.
   for (const d of DEPOSITS) {
     if (v.scale < 5 || !state.cities.length || state.works.some((w) => w.x === d.x && w.z === d.z)) continue
@@ -419,7 +422,11 @@ export function drawOverlay(g: Ctx, v: View, s: Screen, state: { cities: City[];
     }
     g.restore()
     // Beside the circle, never across its edge.
-    if (t > 0.6) cityLabel(g, x + Math.max(w * 0.6, c.radius * v.scale + 6), y + 4, c.name, people(c.population), true, true)
+    if (t > 0.6) {
+      const from = x + Math.max(w * 0.6, c.radius * v.scale + 6)
+      const wide = cityLabel(g, from, y + 4, c.name, people(c.population), true, true)
+      if (state.flows) drawArrow(g, from + wide + 13, y + 15, state.flows.flows.rates.get(c.id) ?? 0)
+    }
   }
 
   if (state.war?.()) moving = true

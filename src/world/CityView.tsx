@@ -4,6 +4,7 @@ import type { BridgeMark } from '../game/bridges'
 import { isBridge, type Kind } from '../game/builds'
 import { checkExpand, cityCapacity, cityIncome, cityLevel, expandCost, type Placed } from '../game/game'
 import { landPrice, rulesOf } from '../game/gov'
+import { net, today } from '../game/growth'
 import { cityLinks, cityPassengers } from '../game/timetable'
 import { mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
@@ -14,7 +15,8 @@ import { TrainsCard } from '../ui/Trains'
 import { BuildMenu, BuiltCard, PlacingCard } from './BuildMenu'
 import type { Look } from './camera'
 import { firstQuality, rememberQuality, type Quality } from './quality'
-import { CityWorld, TAGS, type DayTime, type Preview } from './world'
+import { AreaCard } from './AreaCard'
+import { CityWorld, TAGS, type Area, type DayTime, type Preview } from './world'
 
 const StationView = lazy(() => import('./StationView'))
 
@@ -30,6 +32,15 @@ const QUALITIES: Quality[] = ['low', 'medium', 'high']
 function above(height: number, fov: number): Look {
   const metres = (height / mapControls.scale()) * CITY_VIEW.metresPerUnit
   return { x: 0, z: 0, turn: 0, tilt: Math.PI / 2 - 0.001, distance: metres / (2 * Math.tan((fov * Math.PI) / 360)) }
+}
+
+/** How fast a city grows in a month, and its score. */
+function lifeOf(id: number) {
+  const { game } = useGame.getState()
+  const n = game.cities.findIndex((c) => c.id === id)
+  if (n < 0) return { rate: 0, score: 50 }
+  const { states, changes } = today(game)
+  return { rate: (net(changes[n]) * 3000) / Math.max(1, game.cities[n].population), score: states[n].score }
 }
 
 export default function CityView({ id }: { id: number }) {
@@ -48,6 +59,7 @@ export default function CityView({ id }: { id: number }) {
   const [mark, setMark] = useState<BridgeMark | null>(null)
   const [trains, setTrains] = useState(false)
   const [chosen, setChosen] = useState<Placed | null>(null)
+  const [area, setArea] = useState<Area | null>(null)
   /** Kept when the graphics setting changes and the city is built again. */
   const kept = useRef<{ look: Look; time: number } | null>(null)
 
@@ -68,6 +80,7 @@ export default function CityView({ id }: { id: number }) {
       if (kept.current) w.time = kept.current.time
       w.dayTime = dayTime
       w.look = useGame.getState().game.gov.style
+      w.life = lifeOf(id)
       w.onSettle = (found) => {
         useGame.getState().settle(id, found)
         return useGame.getState().game.cities.find((c) => c.id === id)!
@@ -99,6 +112,7 @@ export default function CityView({ id }: { id: number }) {
         setTrains(false)
         if (placed) setMenu(false)
       }
+      w.onArea = setArea
       w.start()
       setPhase('inside')
       if (!kept.current) await w.man.fly({ x: 0, z: 0, turn: -0.55, tilt: wide ? 0.44 : 0.55, distance: Math.min(900, 330 + city.radius * 95 + Math.log10(city.population / 1000 + 1) * 90) }, calm ? 1 : 2600)
@@ -116,6 +130,7 @@ export default function CityView({ id }: { id: number }) {
       if (w) w.paused = (s.room !== null && s.room !== 'all') || s.station !== null
       if (city && w) {
         w.look = s.game.gov.style
+        w.life = lifeOf(id)
         w.update(city)
       }
     })
@@ -150,6 +165,7 @@ export default function CityView({ id }: { id: number }) {
   }
   const begin = (kind: Kind) => {
     setMenu(false)
+    world.current?.showArea(null)
     setChosen(null)
     setPlacing(kind)
     setMark(null)
@@ -168,7 +184,7 @@ export default function CityView({ id }: { id: number }) {
     cancel(again)
   }
   // Escape goes back one step at a time.
-  const back = () => (useGame.getState().bare ? useGame.getState().setBare(false) : station !== null ? useGame.getState().openStation(null) : placing ? cancel(true) : menu ? setMenu(false) : trains ? setTrains(false) : chosen ? setChosen(null) : leave())
+  const back = () => (useGame.getState().bare ? useGame.getState().setBare(false) : station !== null ? useGame.getState().openStation(null) : placing ? cancel(true) : menu ? setMenu(false) : trains ? setTrains(false) : chosen ? setChosen(null) : area ? world.current?.showArea(null) : leave())
   const leaveRef = useRef(back)
   leaveRef.current = back
   useEffect(() => {
@@ -291,6 +307,8 @@ export default function CityView({ id }: { id: number }) {
             <TrainsCard id={id} onClose={() => setTrains(false)} />
           ) : chosen ? (
             <BuiltCard id={id} placed={chosen} onTrains={() => setTrains(true)} onClose={() => setChosen(null)} />
+          ) : area ? (
+            <AreaCard area={area} onClose={() => world.current?.showArea(null)} />
           ) : (
             <CityPanel id={id} onBuild={() => setMenu(true)} />
           )}

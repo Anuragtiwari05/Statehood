@@ -153,7 +153,7 @@ export function roadGeometry(land: Relief, plan: Plan, visible: Set<string>) {
   return geometry({ position: [position, 3], normal: [normal, 3], road: [data, 4], ends: [ends, 2] }, index)
 }
 
-const KIND = { garden: 0, paved: 1, park: 2 }
+const KIND = { garden: 0, paved: 1, park: 2, earth: 3 }
 const COLS = 5
 const ROWS = 4
 type Pad = { position: Float32Array; pad: Float32Array }

@@ -398,6 +398,11 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
 .placing h2 + .problem { color: var(--bad); }
 .placing .buttons button { flex: 1; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; }
 .placing .buttons button[aria-label] { flex: 0 0 48px; }
+/* A part of the city */
+.area .why { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 0.96rem; }
+.area .why li::before { content: '+'; display: inline-block; width: 1.1em; font-weight: 800; }
+.area .why li.minus::before { content: '\2212'; }
+
 /* Choosing a bridge */
 .bridges { display: grid; gap: 8px; }
 .bridges .groups button { min-height: 38px; font-size: 0.86rem; padding: 0 3px; }

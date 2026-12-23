@@ -20,7 +20,7 @@ const PART_NAMES: Record<Part, string> = {
 }
 const tone = (score: number) => (score >= 60 ? 'good' : score >= 40 ? 'middle' : 'low')
 
-const Bar = ({ score }: { score: number }) => (
+export const Bar = ({ score }: { score: number }) => (
   <span className={`track ${tone(score)}`} aria-hidden="true">
     <i style={{ transform: `scaleX(${score / 100})` }} />
   </span>
