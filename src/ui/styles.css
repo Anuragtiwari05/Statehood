@@ -241,7 +241,8 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
 
 @media (max-width: 719px) {
   /* The numbers stand in the first line, the buttons and the clock in the second one. */
-  .bar { flex-wrap: wrap; justify-content: space-between; column-gap: 12px; padding-bottom: 2px; }
+  .bar { flex-wrap: wrap; justify-content: space-between; column-gap: 8px; padding-bottom: 2px; }
+  .bar .stat { gap: 5px; font-size: clamp(0.86rem, 4vw, 1rem); }
   .bar::after { content: ''; order: 1; width: 100%; height: 0; margin-top: -6px; }
   .gov, .clock { order: 2; }
   .clock { flex: 1; justify-content: flex-end; margin: 0; }
@@ -351,6 +352,25 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
 .inside .close { top: 4px; right: 4px; }
 .trains.card { z-index: 1; width: 350px; max-height: calc(100% - 150px); overflow-y: auto; overscroll-behavior: contain; gap: 12px; }
 .trains h2 { padding-right: 34px; }
+.inside .buttons button { padding-inline: 10px; }
+.offer.card { width: 372px; max-height: calc(100% - 90px); overflow-y: auto; overscroll-behavior: contain; }
+.offer h2 { padding-right: 34px; }
+.upgrade { display: grid; gap: 9px; }
+.pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pictures figure { position: relative; margin: 0; }
+.pictures img { display: block; width: 100%; height: auto; aspect-ratio: 300 / 190; object-fit: cover; border-radius: 5px; background: #cfe0dc; }
+.pictures figcaption { position: absolute; left: 6px; bottom: 6px; padding: 1px 8px; border-radius: 10px; background: rgb(24 44 54 / 0.82); color: #fdf4da; font-size: 0.86rem; }
+.upgrade table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
+.upgrade :is(th, td) { padding: 3px 0; text-align: right; font-weight: 500; }
+.upgrade tbody tr { border-top: 1px solid var(--rule); }
+.upgrade tbody th { text-align: left; }
+.upgrade thead th { color: var(--soft); font-size: 0.9rem; }
+.upgrade .new { font-weight: 700; color: var(--good); }
+.upgrade .more { font-weight: 700; }
+.upgrade .problem { color: var(--bad); font-weight: 700; }
+.upgrade .buttons .main, .inside .buttons .main { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.work { display: grid; gap: 4px; }
+.work progress { width: 100%; height: 10px; accent-color: var(--sea); }
 .menu { width: 372px; max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); grid-template-rows: auto auto minmax(0, 1fr); padding-bottom: 0; }
 .groups { display: grid; grid-auto-flow: column; grid-auto-columns: auto; border: 1.5px solid var(--ink); border-radius: 6px; overflow: hidden; }
 .groups button { padding: 0 6px; border: 0; border-radius: 0; font-size: 0.94rem; }
@@ -387,7 +407,9 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
   .inside dl div { display: block; border: 0; padding: 0; }
   .inside dl div:last-child { border: 0; }
   .inside dt { font-size: 0.88rem; }
-  .menu, .placing { width: auto; }
+  .menu, .placing, .offer.card { width: auto; }
+  .offer.card { max-height: 74%; }
+  .upgrade tbody th { font-size: 0.95rem; }
   .menu { max-height: 58vh; max-height: 58dvh; padding-bottom: env(safe-area-inset-bottom); }
   .graphics { top: calc(var(--bar, 98px) + 8px); }
 }

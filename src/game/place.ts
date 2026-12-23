@@ -1,7 +1,7 @@
 import { CITY_VIEW as V, PLACING } from './balance'
-import { buildCost, BUILDS, isBridge, type Kind } from './builds'
+import { buildCost, BUILDS, groundOf, isBridge, type Kind } from './builds'
 import type { Relief } from './cityLand'
-import { isHome, overlap, RAIL_HALF, railLines, railPath, readLine, siteShape, type Shape } from './cityLines'
+import { isHome, overlap, RAIL_HALF, railLines, railPath, readLine, siteShape, STATION_OFF, type Shape } from './cityLines'
 import { insideShape, makeSite, type Growth, type Plan } from './cityPlan'
 import type { City, Placed } from './game'
 import { clamp, hash } from './noise'
@@ -23,8 +23,6 @@ export interface PlaceCheck {
   moved: number
   away?: string[]
 }
-
-const STATION_OFF = 8.5
 
 /** Put a building where the finger is, but in line with streets, tracks, coast or river. more is the turn the player added. */
 export function snap(g: Ground, kind: Kind, x: number, z: number, more: number): Placed | null {
@@ -109,7 +107,7 @@ export function checkPlace(g: Ground, placed: Placed): PlaceCheck {
     if (!gap || gap.built) return no('A bridge stands here already.')
     // The tracks go on behind the bridge, so that ground must be free too.
     const path = railPath(city, plan, land, plan.rail!.line, [...plan.rail!.gaps.filter((c) => c.built).map((c) => c.id), gap.id])
-    for (const s of plan.sites) if (s.kind !== 'station' && path?.points.some(([x, z]) => near(s.placed, BUILDS[s.kind].size!, x, z, RAIL_HALF))) return no(`${the(s.kind)} is in the way of the tracks.`, gap.length)
+    for (const s of plan.sites) if (s.kind !== 'station' && path?.points.some(([x, z]) => near(groundOf(s.placed), x, z, RAIL_HALF))) return no(`${the(s.kind)} is in the way of the tracks.`, gap.length)
     const more = path ? Math.max(0, path.length - plan.rail!.length - gap.length) : 0
     return { ok: true, text: `${gap.length} metres. The tracks go on for ${(more / 1000).toFixed(1)} km behind it.`, cost: buildCost(kind, gap.length), moved: 0 }
   }
@@ -119,12 +117,13 @@ export function checkPlace(g: Ground, placed: Placed): PlaceCheck {
     if (!path) return no('There is no dry ground for tracks here.')
     if (path.length < 450) return no('Too short here. Water or hills are in the way.', path.length)
     if (!path.leaves) return no('The line must leave the city on one side.', path.length)
-    for (const s of plan.sites) if (path.points.some(([x, z]) => near(s.placed, BUILDS[s.kind].size!, x, z, RAIL_HALF))) return no(`${the(s.kind)} is in the way.`, path.length)
+    for (const s of plan.sites) if (path.points.some(([x, z]) => near(groundOf(s.placed), x, z, RAIL_HALF))) return no(`${the(s.kind)} is in the way.`, path.length)
     return { ok: true, text: `${(path.length / 1000).toFixed(1)} km of track.`, cost: buildCost(kind, path.length), moved: 0 }
   }
 
   const [w, d] = BUILDS[kind].size!
   const { x, z, turn } = placed
+  const own = { x, z, turn, w, d }
   const shape = siteShape(x, z, turn, w, d)
   const reach = plan.radius + (kind === 'airport' ? 640 : kind === 'port' ? 240 : 70)
   if (Math.hypot(x, z) > reach) return no('Too far from the city.')
@@ -158,12 +157,12 @@ export function checkPlace(g: Ground, placed: Placed): PlaceCheck {
 
   // What stands here already
   for (const o of plan.sites) if (overlap(shape, o.shape)) return no(`${the(o.kind)} is in the way.`)
-  if (plan.rail && kind !== 'station' && plan.rail.points.some(([a, b]) => near(placed, [w, d], a, b, 9))) return no('The railway line is in the way.')
+  if (plan.rail && kind !== 'station' && plan.rail.points.some(([a, b]) => near(own, a, b, 9))) return no('The railway line is in the way.')
   for (const r of plan.roads) {
     if (!r.main || !growth.roads.has(r.id)) continue
-    if (r.points.some(([a, b]) => near(placed, [w, d], a, b, r.half + 1))) return no('A main road is in the way.')
+    if (r.points.some(([a, b]) => near(own, a, b, r.half + 1))) return no('A main road is in the way.')
   }
-  if (plan.crossings.some((k) => near(placed, [w, d], ...k.a, 12) || near(placed, [w, d], ...k.b, 12))) return no('Keep this free for a bridge.')
+  if (plan.crossings.some((k) => near(own, ...k.a, 12) || near(own, ...k.b, 12))) return no('Keep this free for a bridge.')
 
   const small = siteShape(x, z, turn, w - 3, d - 3)
   const cleared: Shape[] = []
@@ -179,10 +178,10 @@ export function checkPlace(g: Ground, placed: Placed): PlaceCheck {
 const the = (kind: Kind) => (kind === 'office' ? "The PM's office" : kind === 'defence' ? 'Defence HQ' : `The ${BUILDS[kind].name.toLowerCase()}`)
 
 /** Is a point on this piece of ground, or closer to it than more metres? */
-function near(p: Pick<Placed, 'x' | 'z' | 'turn'>, [w, d]: [number, number], x: number, z: number, more: number) {
+function near(p: ReturnType<typeof groundOf>, x: number, z: number, more: number) {
   const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)]
   const [dx, dz] = [x - p.x, z - p.z]
-  return Math.abs(dx * c - dz * s) < w / 2 + more && Math.abs(dx * s + dz * c) < d / 2 + more
+  return Math.abs(dx * c - dz * s) < p.w / 2 + more && Math.abs(dx * s + dz * c) < p.d / 2 + more
 }
 
 /** The nearest good place around the finger, so nobody has to aim to the metre. */

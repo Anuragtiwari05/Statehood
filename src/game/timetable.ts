@@ -1,6 +1,6 @@
 import { RAILWAY, STATION, TIMETABLE, TRAINS } from './balance'
-import type { City, Game } from './game'
-import { numbers } from './builds'
+import type { City, Game, Placed } from './game'
+import { earning, numbersOf, sizeOf } from './builds'
 import { hash } from './noise'
 import { lineBetween, lineMoney, railwayRoute, type LineMoney, type Railway } from './railway'
 
@@ -56,6 +56,14 @@ function through(game: Rails): Extra {
   return extra
 }
 
+/** The station of a city, or a small one when there is none. */
+const stationOf = (city: City): Pick<Placed, 'kind' | 'size' | 'upgrade'> => city.placed.find((p) => p.kind === 'station') ?? { kind: 'station' }
+/** Better stations bring more passengers. During building work fewer come. */
+const draw = (city: City) => {
+  const s = stationOf(city)
+  return STATION.levels[sizeOf(s) - 1].draw * earning(s)
+}
+
 /** What a line brings in one day, with the trains that run on it. */
 export function railwayMoney(game: Rails, r: Railway): LineMoney {
   const [a, b] = [r.a, r.b].map((id) => game.cities.find((c) => c.id === id)!)
@@ -63,8 +71,9 @@ export function railwayMoney(game: Rails, r: Railway): LineMoney {
   const all = lineMoney(a, b, length, upkeep)
   const runs = game.trains.reduce((sum, t) => sum + (linesOf(game.railways, t.stops).includes(r) ? perDay(t) : 0), 0)
   const more = through(game).get(r.id)
-  const passengers = all.passengers * busy(runs) + (more?.passengers ?? 0)
-  const tickets = all.tickets * busy(runs) + (more?.tickets ?? 0)
+  const come = (draw(a) + draw(b)) / 2
+  const passengers = (all.passengers * busy(runs) + (more?.passengers ?? 0)) * come
+  const tickets = (all.tickets * busy(runs) + (more?.tickets ?? 0)) * come
   const freight = runs ? all.freight : 0
   const cost = upkeep + (runs - 24 / TIMETABLE.normal) * length * TIMETABLE.run
   return { passengers, tickets, freight, upkeep: cost, profit: tickets + freight - cost }
@@ -147,7 +156,8 @@ export const levelFor = (lines: number) => STATION.levels.findIndex((l) => l.pla
 
 export function stationFacts(game: Rails, city: City): StationFacts {
   const lines = linesAt(game, city.id)
-  const level = levelFor(lines.length)
+  const station = stationOf(city)
+  const level = sizeOf(station)
   const platforms = lines.map((r) => {
     const other = game.cities.find((c) => c.id === (r.a === city.id ? r.b : r.a))!
     return { line: r.id, city: other.name, x: other.x - city.x, z: other.z - city.z }
@@ -158,7 +168,7 @@ export function stationFacts(game: Rails, city: City): StationFacts {
     free: Math.max(0, STATION.levels[level - 1].platforms - lines.length),
     passengers: cityPassengers(game, city.id),
     // Each line belongs to the stations at both ends.
-    money: lines.reduce((sum, r) => sum + railwayMoney(game, r).profit / 2, 0) - numbers('station').upkeep,
+    money: lines.reduce((sum, r) => sum + railwayMoney(game, r).profit / 2, 0) - numbersOf(station).upkeep,
   }
 }
 

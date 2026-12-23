@@ -1,46 +1,11 @@
 import { useState } from 'react'
 import { TIMETABLE } from '../game/balance'
 import type { Game } from '../game/game'
-import { changeTrain, clockText, railMoney, routeText, startTrain, stationFacts, stopTrain, trainsAt, ways, whyNoTrain, type Departure, type Train } from '../game/timetable'
-import { people } from '../map/draw'
-import { amount, Close, perDay } from './bits'
+import { changeTrain, clockText, railMoney, routeText, startTrain, stopTrain, trainsAt, ways, whyNoTrain, type Departure, type Train } from '../game/timetable'
+import { amount, Close } from './bits'
 import { useGame } from './store'
 
 const often = (hours: number) => (hours === 1 ? 'Every hour' : `Every ${hours} hours`)
-
-/** What a station does: its level, its passengers and its money. */
-export function StationNumbers({ id }: { id: number }) {
-  const game = useGame((s) => s.game)
-  const city = game.cities.find((c) => c.id === id)
-  if (!city) return null
-  const facts = stationFacts(game, city)
-  return (
-    <>
-      <dl className="numbers">
-        <div>
-          <dt>Level</dt>
-          <dd>{facts.level}</dd>
-        </div>
-        <div>
-          <dt>Platforms</dt>
-          <dd>
-            {facts.platforms.length + facts.free}
-            {facts.free > 0 && `, ${facts.free} free`}
-          </dd>
-        </div>
-        <div>
-          <dt>Passengers</dt>
-          <dd>{people(facts.passengers)} a day</dd>
-        </div>
-        <div>
-          <dt>Money per day</dt>
-          <dd className={facts.money < 0 ? 'minus' : 'plus'}>{perDay(facts.money)}</dd>
-        </div>
-      </dl>
-      {!facts.platforms.length && <p className="hint">No railway comes here yet. Join this city with another one on the map.</p>}
-    </>
-  )
-}
 
 function Often({ value, label, onChange }: { value: number; label: string; onChange: (hours: number) => void }) {
   return (

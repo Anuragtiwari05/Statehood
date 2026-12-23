@@ -19,6 +19,8 @@ export interface Lines {
 export const RAIL_HALF = 15
 /** Half the distance between the middles of its two tracks. */
 export const TRACK_OFF = 4
+/** Metres from the middle of the tracks to the ground of a station. */
+export const STATION_OFF = 8.5
 /** Every so many lines there is a main road. */
 export const MAIN_U = 3
 export const MAIN_V = 4

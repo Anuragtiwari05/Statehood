@@ -41,7 +41,7 @@ export function wildTrees(land: Relief, plan: Plan, limit: number): Tree[] {
 export function builtOn(plan: Plan) {
   const { rail } = plan
   const across = rail && rail.n * (rail.along ? CITY_VIEW.blockShort : CITY_VIEW.blockLong)
-  const shapes = plan.sites.map((s) => s.shape)
+  const shapes = plan.sites.flatMap((s) => [s.shape, ...s.throat])
   for (const r of plan.roads) if (r.id.startsWith('way')) shapes.push(strip(r.points[0], r.points[10], r.half + 5))
   // The runway stays free of tall trees at its ends too.
   for (const s of plan.sites) {

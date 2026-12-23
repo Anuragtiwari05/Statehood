@@ -40,7 +40,7 @@ function look(game: Game, m: Manager, id: number): Game {
     game = (built ? makeBigger(game, id, kind) : orderService(game, id, kind)) ?? game
   }
   if (m.station && city().population > 15_000 && !city().placed.some((p) => p.kind === 'station')) game = add(add(game, id, 'rail', 200), id, 'station', 100)
-  if (m.station && city().population > 120_000 && !city().placed.some((p) => p.kind === 'airport')) game = add(game, id, 'airport', 1500)
+  if (m.station && city().population > 120_000 && !city().placed.some((p) => p.kind === 'airport')) game = add(game, id, 'airport', 800)
   if (city().population > cityCapacity(city().radius) * 0.8 && m.care > 0.8) game = expandCity(game, id) ?? game
   return game
 }

@@ -340,8 +340,9 @@ export const BUILD = {
   factory: service('factory'),
   army: { cost: ARMY_BASE.cost[0], upkeep: ARMY_BASE.upkeep[0], jobs: 1500, safety: ARMY_BASE.safety[0] },
   rail: { cost: 80, perMetre: 0.1, upkeep: 1 },
+  // Their other levels stand under STATION and AIRPORT.
   station: { cost: 100, upkeep: 1, jobs: 200, transport: 15 },
-  airport: { cost: 1500, upkeep: 12, perPerson: 0.0035, jobs: 2500, transport: 12 },
+  airport: { cost: 800, upkeep: 7, perPerson: 0.0025, jobs: 1500, transport: 9 },
   port: { cost: 900, upkeep: 8, income: 40, perPerson: 0.001, jobs: 3000, transport: 4 },
   rail_bridge: { cost: 200, perMetre: 3, upkeep: 2 },
   bridge_beam: { cost: 60, perMetre: 1.6, upkeep: 1, transport: 3 },
@@ -395,9 +396,31 @@ export const TIMETABLE = {
   ways: 4,
 }
 
-/** What each level of a station has. Each platform is for one railway line. */
+/** What each level of a station has. Each platform is for one railway line. draw: how many more passengers come. beyond: metres of ground on the other side of the tracks. */
 export const STATION = {
-  levels: [{ platforms: 2 }, { platforms: 3 }, { platforms: 4 }, { platforms: 6 }],
+  levels: [
+    { platforms: 2, cost: 100, days: 0, draw: 1, upkeep: 1, transport: 15, jobs: 200, beyond: 22 },
+    { platforms: 3, cost: 300, days: 20, draw: 1.1, upkeep: 3, transport: 18, jobs: 350, beyond: 31 },
+    { platforms: 4, cost: 700, days: 40, draw: 1.22, upkeep: 8, transport: 22, jobs: 700, beyond: 41 },
+    { platforms: 6, cost: 1500, days: 60, draw: 1.4, upkeep: 18, transport: 27, jobs: 1400, beyond: 60 },
+  ],
+}
+
+/** What each level of an airport has. behind and right: metres of ground for the second runway and the second terminal. */
+export const AIRPORT = {
+  levels: [
+    { gates: 2, cost: 800, days: 0, flights: 8, perPerson: 0.0025, income: 0, upkeep: 7, transport: 9, jobs: 1500, behind: 0, right: 0 },
+    { gates: 4, cost: 1500, days: 30, flights: 18, perPerson: 0.0035, income: 0, upkeep: 12, transport: 12, jobs: 2500, behind: 0, right: 0 },
+    { gates: 8, cost: 3000, days: 60, flights: 40, perPerson: 0.005, income: 0, upkeep: 26, transport: 16, jobs: 4500, behind: 62, right: 0 },
+    { gates: 12, cost: 6000, days: 90, flights: 72, perPerson: 0.007, income: 60, upkeep: 52, transport: 20, jobs: 8000, behind: 62, right: 165 },
+  ],
+  /** What one passenger leaves in the city. */
+  ticket: 0.4,
+}
+
+export const UPGRADE = {
+  /** A station or airport earns this much less while people build there. */
+  less: 0.3,
 }
 
 /** Trains in the 3D city. Metres and seconds. */

@@ -1,5 +1,6 @@
 import type { Relief } from '../game/cityLand'
 import type { Kind } from '../game/builds'
+import { STATION } from '../game/balance'
 import { BUILDS, isBridge, sizeOf } from '../game/builds'
 import { RAIL_BRIDGE, TRACK_OFF, type RailGap } from '../game/cityLines'
 import type { Crossing } from '../game/cityPlan'
@@ -104,7 +105,19 @@ const GOTHIC: Part[] = [
   { model: 'gov_gothic', p: -8, q: 0, scale: 0.82 },
   { model: 'clock_tower', p: 36, q: 24 },
 ]
-const partsOf = (placed: Pick<Placed, 'kind' | 'size' | 'look'>) => (placed.kind === 'parliament' && placed.look === 'british' ? GOTHIC : (PARTS[placed.kind as Kind] ?? []).filter((p) => (p.from ?? 1) <= sizeOf(placed) && !(placed.kind === 'factory' && p.model === 'containers' && sizeOf(placed) >= 4)))
+type Built = Pick<Placed, 'kind' | 'size' | 'look' | 'upgrade'>
+/** Cranes stand where people build the next level. */
+const cranesOf = ({ kind, upgrade }: Built): Part[] => {
+  if (!upgrade) return []
+  const crane = (p: number, q: number, turn: number) => ({ model: 'tower_crane', p, q, turn, y: 0 })
+  if (kind === 'station') {
+    const edge = 20 + STATION.levels[upgrade.size - 1].beyond
+    return [crane(-32, edge - 4, 0.5), ...(upgrade.size > 2 ? [crane(30, edge - 4, 2.4)] : [])]
+  }
+  return []
+}
+const partsOf = (placed: Built): Part[] => [...ownParts(placed), ...cranesOf(placed)]
+const ownParts = (placed: Built) => (placed.kind === 'parliament' && placed.look === 'british' ? GOTHIC : (PARTS[placed.kind as Kind] ?? []).filter((p) => (p.from ?? 1) <= sizeOf(placed) && !(placed.kind === 'factory' && p.model === 'containers' && sizeOf(placed) >= 4)))
 
 /** How each bridge model is stretched over the river. deck: height of its road. inner: room between the railings. tile: best length of one piece. */
 const BRIDGES: Partial<Record<Kind, { long: number; deck: number; inner: number; room: number; tile?: number; tall: [number, number] }>> = {
@@ -119,7 +132,7 @@ const BRIDGES: Partial<Record<Kind, { long: number; deck: number; inner: number;
 const RAIL_SPAN = { model: 'bridge_truss', long: 76, inner: 5.7, tall: 1.06, best: 56 }
 const PIER = { model: 'bridge_beam', long: 40, wide: 32.3, top: 33, tall: 0.42 }
 
-export const modelsOf = (placed: Pick<Placed, 'kind' | 'size' | 'look'>) => (placed.kind === 'rail_bridge' ? [RAIL_SPAN.model, PIER.model] : isBridge(placed.kind) ? [placed.kind] : [...new Set(partsOf(placed).map((p) => p.model))])
+export const modelsOf = (placed: Built) => (placed.kind === 'rail_bridge' ? [RAIL_SPAN.model, PIER.model] : isBridge(placed.kind) ? [placed.kind] : [...new Set(partsOf(placed).map((p) => p.model))])
 
 /** Everything that stands on the ground of something the player built. */
 export function piecesOf(placed: Placed, land: Relief, crossing?: Crossing, gap?: RailGap): Piece[] {

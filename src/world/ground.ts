@@ -28,7 +28,9 @@ export function landMeshes(land: Relief, woods: Float32Array, material: THREE.Ma
     for (let i = 0; i < n; i++) {
       const k = j * n + i
       const [x, z] = [i * land.step - land.half, j * land.step - land.half]
-      position.set([x, h[k] - (sink && Math.max(Math.abs(x), Math.abs(z)) < hole + land.step * 1.5 ? sink : 0), z], k * 3)
+      // Under the edge of the near land it lies a little lower, but dry land never goes under the sea.
+      const low = sink && Math.max(Math.abs(x), Math.abs(z)) < hole + land.step * 1.5
+      position.set([x, low ? Math.max(h[k] - sink, Math.min(h[k], 2.6)) : h[k], z], k * 3)
       const dx = (h[k + (i < n - 1 ? 1 : 0)] - h[k - (i ? 1 : 0)]) / (2 * land.step)
       const dz = (h[k + (j < n - 1 ? n : 0)] - h[k - (j ? n : 0)]) / (2 * land.step)
       const l = Math.hypot(dx, 1, dz)
@@ -232,12 +234,14 @@ export function siteGeometry(land: Relief, sites: Site[]) {
 
 const BALLAST = TRACK_OFF + 3
 /** Two tracks on their bed of stones. crossings: middle and half width of the roads that pass over them. */
-export function railGeometry(rail: RailPath, crossings: [number, number, number][]) {
+export function railGeometry(rail: RailPath, crossings: [number, number, number][], more: ((n: number) => number | null)[] = []) {
   const [position, normal, track, index]: number[][] = [[], [], [], []]
   // Finer beside the roads across, so that these have a clean edge.
   const fine = 5
   const middle: [number, number, number][] = []
+  const spots: number[] = []
   const put = (n: number, t: number) => {
+    spots.push(n + t)
     const [a, b] = [rail.points[n], rail.points[n + 1]]
     middle.push([a[0] + (b[0] - a[0]) * t, rail.heights[n] + (rail.heights[n + 1] - rail.heights[n]) * t, a[1] + (b[1] - a[1]) * t])
   }
@@ -245,7 +249,8 @@ export function railGeometry(rail: RailPath, crossings: [number, number, number]
   for (let n = 0; n < last; n++) {
     const [x, z] = rail.points[n]
     const near = crossings.some(([cx, cz, half]) => Math.hypot(cx - x, cz - z) < half + 14)
-    for (let k = 0; k < (near ? fine : 1); k++) put(n, k / fine)
+    const cuts = near || more.some((off) => off(n) !== null || off(n + 1) !== null) ? fine : 1
+    for (let k = 0; k < cuts; k++) put(n, k / fine)
   }
   put(last - 1, 1)
   const count = middle.length
@@ -277,6 +282,31 @@ export function railGeometry(rail: RailPath, crossings: [number, number, number]
   }
   strip(profile, (n) => [-0.4, 0, 0, 0, 0.4][n], 0)
   for (const side of [-TRACK_OFF, TRACK_OFF]) for (const r of [-0.75, 0.75]) strip([[side + r - 0.05, 0.18], [side + r - 0.05, 0.37], [side + r + 0.05, 0.37], [side + r + 0.05, 0.18]], (n) => [-0.9, -0.3, 0.3, 0.9][n], 1)
+  // Extra tracks beside a station, one by one. Each lies on its own stones and bends to the others.
+  const side = (off: (n: number) => number | null, points: [number, number][], lean: number[], steel: number) => {
+    let before = -1
+    rows.forEach((r, k) => {
+      const c = off(spots[k])
+      if (c === null) return void (before = -1)
+      const base = position.length / 3
+      points.forEach(([p, y], n) => {
+        position.push(r.x + r.sx * (c + p), r.y + y, r.z + r.sz * (c + p))
+        normal.push(r.sx * lean[n], Math.sqrt(1 - lean[n] ** 2), r.sz * lean[n])
+        track.push(TRACK_OFF + p, r.along, r.road, steel)
+      })
+      if (before >= 0) {
+        for (let n = 1; n < points.length; n++) {
+          const [a, b, e, d] = [before + n - 1, before + n, base + n - 1, base + n]
+          index.push(a, b, e, b, d, e)
+        }
+      }
+      before = base
+    })
+  }
+  for (const off of more) {
+    side(off, [[-3.2, -0.6], [-2.2, 0.17], [2.2, 0.17], [3.2, -0.6]], [-0.4, 0, 0, 0.4], 0)
+    for (const r of [-0.75, 0.75]) side(off, [[r - 0.05, 0.16], [r - 0.05, 0.36], [r + 0.05, 0.36], [r + 0.05, 0.16]], [-0.9, -0.3, 0.3, 0.9], 1)
+  }
   const g = geometry({ position: [position, 3], normal: [normal, 3], track: [track, 4] }, index)
   g.computeBoundingSphere()
   return g

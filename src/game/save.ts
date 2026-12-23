@@ -3,7 +3,7 @@ import { SERVICES } from './builds'
 import { SAVE_VERSION, totalPopulation, type City, type Game } from './game'
 import { newGov, type Gov } from './gov'
 import { newWorld } from './nations'
-import { firstTrain } from './timetable'
+import { firstTrain, levelFor } from './timetable'
 
 export interface SaveFile {
   game: Game
@@ -33,8 +33,32 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   }
 }
 
-export const writeSave = (game: Game, savedAt = Date.now()) => run('readwrite', (s) => s.put({ game, savedAt } satisfies SaveFile, 'main'))
-export const deleteSave = () => run('readwrite', (s) => s.delete('main'))
+export const writeSave = (game: Game, savedAt = Date.now()) => {
+  keep({ game, savedAt })
+  return run('readwrite', (s) => s.put({ game, savedAt } satisfies SaveFile, 'main'))
+}
+export const deleteSave = () => {
+  if (FOLDER) fetch(FOLDER, { method: 'DELETE' }).catch(() => {})
+  return run('readwrite', (s) => s.delete('main'))
+}
+
+/** On the player's own computer the game keeps a second copy in the folder "saves". */
+const FOLDER = import.meta.env?.DEV ? '/__save' : ''
+let kept = 0
+function keep(file: SaveFile) {
+  if (!FOLDER || !file.game.cities.length || Date.now() - kept < 15_000) return
+  kept = Date.now()
+  fetch(FOLDER, { method: 'POST', body: JSON.stringify(file) }).catch(() => {})
+}
+async function readKept(): Promise<SaveFile | undefined> {
+  if (!FOLDER) return
+  try {
+    const answer = await fetch(FOLDER)
+    return answer.ok ? await answer.json() : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** The country as it was on the day before a war. */
 export const writePeace = (game: Game) => run('readwrite', (s) => s.put(game, 'peace'))
@@ -45,7 +69,8 @@ export const readPeace = async () => {
 
 /** The last save, or null when there is none that this version of the game can read. */
 export async function readSave(): Promise<SaveFile | null> {
-  const file = await run<SaveFile | undefined>('readonly', (s) => s.get('main'))
+  // The second copy helps when the browser has lost its own.
+  const file = (await run<SaveFile | undefined>('readonly', (s) => s.get('main')).catch(() => undefined)) ?? (await readKept())
   if (file?.game?.version !== SAVE_VERSION) return null
   return { ...file, game: upgrade(file.game) }
 }
@@ -56,7 +81,13 @@ export function upgrade(old: Game): Game {
   const gov = { ...newGov(), nextElection: Math.max(POLITICS.every, Math.floor(old.day) + 360), ...((old.gov ?? pastOf(old)) as Partial<Gov>) }
   const railways = old.railways ?? []
   // Lines from before the timetable get their normal train.
-  const game = { ...old, railways, trains: old.trains ?? railways.map(firstTrain), works: old.works ?? [], gov, world: old.world ?? newWorld() }
+  // Stations and airports from before the levels keep what they had.
+  const levels = (c: City): City => {
+    const old = c.placed.some((p) => (p.kind === 'station' || p.kind === 'airport') && !p.size)
+    const lines = () => railways.filter((r) => r.a === c.id || r.b === c.id).length
+    return old ? { ...c, placed: c.placed.map((p) => (p.size ? p : p.kind === 'station' ? { ...p, size: levelFor(lines()) } : p.kind === 'airport' ? { ...p, size: 2 } : p)) } : c
+  }
+  const game = { ...old, cities: old.cities.map(levels), railways, trains: old.trains ?? railways.map(firstTrain), works: old.works ?? [], gov, world: old.world ?? newWorld() }
   if (game.villages !== undefined) return game
   return {
     ...game,

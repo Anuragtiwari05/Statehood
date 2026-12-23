@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ARMY_BASE, SERVICE, WEAR } from '../game/balance'
-import { biggerCost, BUILDS, isBridge, isService, KINDS, numbers, sizeOf, sizesOf, whyNot, type Group, type Kind } from '../game/builds'
+import { biggerCost, BUILDS, isBridge, isService, isStop, KINDS, numbers, sizeOf, sizesOf, whyNot, type Group, type Kind } from '../game/builds'
 import { repairBuilding, repairCost, statePart } from '../game/gov'
-import { gain, refund, whyKeep, type City, type Placed } from '../game/game'
+import { gain, nextLevel, refund, whyKeep, type City, type Placed } from '../game/game'
 import { amount, Close, Coin, perDay } from '../ui/bits'
 import { useGame, type Room } from '../ui/store'
-import { StationNumbers } from '../ui/Trains'
+import { StopNumbers, UpgradeOffer } from './Upgrade'
 import type { Preview } from './world'
 
 const GROUPS: { id: Group; name: string }[] = [
@@ -157,7 +157,8 @@ export function BuiltCard({ id, placed: tapped, onTrains, onClose }: { id: numbe
   const railways = useGame((s) => s.game.railways)
   const money = useGame((s) => s.game.money)
   const [asking, setAsking] = useState(false)
-  useEffect(() => setAsking(false), [tapped])
+  const [upgrading, setUpgrading] = useState(false)
+  useEffect(() => (setAsking(false), setUpgrading(false)), [tapped])
   // It gets older and bigger, but it stays the same building.
   const placed = city?.placed.find((p) => p.kind === tapped.kind && p.x === tapped.x && p.z === tapped.z)
   if (!city || !placed) return null
@@ -169,23 +170,35 @@ export function BuiltCard({ id, placed: tapped, onTrains, onClose }: { id: numbe
   const bigger = list === null ? null : Math.round(list * statePart(useGame.getState().game, kind))
   const repair = repairCost(placed)
   const worn = placed.worn ?? 0
+  const stop = isStop(kind)
+  if (upgrading && stop && !placed.upgrade) {
+    return (
+      <section className="card inside offer" aria-label={`Upgrade ${BUILDS[kind].name}`}>
+        <Close onClick={onClose} />
+        <h2>Upgrade the {BUILDS[kind].name.toLowerCase()}</h2>
+        <UpgradeOffer id={id} placed={placed} onDone={() => setUpgrading(false)} />
+      </section>
+    )
+  }
   return (
     <section className="card inside" aria-label={BUILDS[kind].name}>
       <Close onClick={onClose} />
       <h2>{BUILDS[kind].name}</h2>
-      {kind !== 'station' && <p>{BUILDS[kind].about}</p>}
-      {kind === 'station' && <StationNumbers id={id} />}
+      {stop ? <StopNumbers id={id} placed={placed} /> : <p>{BUILDS[kind].about}</p>}
       <p>
-        {kind === 'army' ? `Size ${sizeOf(placed)} of ${sizesOf(kind)}, trains up to ${amount(ARMY_BASE.soldiers[sizeOf(placed) - 1])} soldiers. It costs ${amount(ARMY_BASE.upkeep[sizeOf(placed) - 1])} a day, and more for each soldier.` : isService(kind) ? `Size ${sizeOf(placed)} of ${SERVICE.serves.length}, for ${amount(SERVICE.serves[sizeOf(placed) - 1])} people.` : kind !== 'station' && <Gain city={without} kind={kind} />}
+        {kind === 'army' ? `Size ${sizeOf(placed)} of ${sizesOf(kind)}, trains up to ${amount(ARMY_BASE.soldiers[sizeOf(placed) - 1])} soldiers. It costs ${amount(ARMY_BASE.upkeep[sizeOf(placed) - 1])} a day, and more for each soldier.` : isService(kind) ? `Size ${sizeOf(placed)} of ${SERVICE.serves.length}, for ${amount(SERVICE.serves[sizeOf(placed) - 1])} people.` : !stop && <Gain city={without} kind={kind} />}
         {worn > WEAR.fine && <b className="minus"> {Math.round(worn * 100)}% worn out, so it does less.</b>}
       </p>
       {kind === 'army' && bigger !== null && !asking && <p className="hint">The next size trains up to {amount(ARMY_BASE.soldiers[sizeOf(placed)])} soldiers. They come little by little.</p>}
-      {kind === 'station' && !asking && (
+      {stop && !asking && (
         <div className="buttons">
-          <button className="main" onClick={() => openStation(id)}>
-            Enter
-          </button>
-          <button onClick={onTrains}>Trains</button>
+          {kind === 'station' && (
+            <button className="main" onClick={() => openStation(id)}>
+              Enter
+            </button>
+          )}
+          {!placed.upgrade && nextLevel(useGame.getState().game, placed) && <button onClick={() => setUpgrading(true)}>Upgrade</button>}
+          {kind === 'station' && <button onClick={onTrains}>Trains</button>}
         </div>
       )}
       {BUILDS[kind].group === 'government' && !asking && (

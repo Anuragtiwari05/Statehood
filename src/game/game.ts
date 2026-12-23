@@ -1,6 +1,7 @@
 import { areaKm2, cityCapacity } from './area'
 import { CITY, LEVELS, MONEY, PEOPLE, PLACING, TIME } from './balance'
-import { biggerCost, buildCost, BUILDS, isBridge, isKind, isService, sizeOf, whyNot } from './builds'
+import { biggerCost, buildCost, BUILDS, groundOf, isBridge, isKind, isService, isStop, levelsOf, sizeOf, whyNot } from './builds'
+import { overlap, siteShape } from './cityLines'
 import { COUNTRIES, insideRegion, regionAt, STATES } from './countries'
 import { cityMoney as moneyOf, govDay, landPrice, moneyLines, newGov, remember, rulesOf, statePart, type Gov } from './gov'
 import { nextDay, stateOf } from './growth'
@@ -34,6 +35,8 @@ export interface Placed {
   worn?: number
   /** The style of the parliament. */
   look?: string
+  /** Work on the next level of a station or airport: the first day, and the day it is ready. */
+  upgrade?: { size: number; began: number; ready: number }
 }
 
 export interface City {
@@ -220,7 +223,7 @@ export function placeBuilding(game: Game, id: number, placed: Placed, cost: numb
   cost = Math.round(cost * statePart(game, placed.kind))
   if (cost > game.money) return null
   if ((isBridge(placed.kind) || placed.kind === 'rail_bridge') && city.placed.some((p) => p.line === placed.line)) return null
-  const thing: Placed = { ...placed, ...(placed.kind === 'parliament' && { look: game.gov.style }), paid: cost, people: Math.round(city.peak ?? city.population) }
+  const thing: Placed = { ...placed, ...(placed.kind === 'parliament' && { look: game.gov.style }), ...(isStop(placed.kind) && { size: 1 }), paid: cost, people: Math.round(city.peak ?? city.population) }
   const next = { ...game, money: game.money - cost, cities: game.cities.map((c) => (c.id === id ? { ...c, firstRadius: c.firstRadius ?? c.radius, placed: [...c.placed, thing] } : c)) }
   const { group, name } = BUILDS[placed.kind]
   return group === 'government' || placed.kind === 'airport' || placed.kind === 'port' ? remember(next, `${name} opened in ${city.name}.`, true) : next
@@ -247,6 +250,53 @@ export function makeBigger(game: Game, id: number, kind: string): Game | null {
   const cost = placed && Math.round((biggerCost(placed) ?? 0) * statePart(game, kind))
   if (!placed || !cost || cost > game.money) return null
   return withPlaced(game, id, (all) => all.map((p) => (p === placed ? { ...p, size: sizeOf(p) + 1, paid: (p.paid ?? 0) + cost } : p)), -cost)
+}
+
+// Levels of stations and airports
+
+/** Price and building time of the next level, or null at the top. */
+export function nextLevel(game: Game, placed: Placed) {
+  const next = isStop(placed.kind) ? levelsOf(placed.kind)[sizeOf(placed)] : undefined
+  return next ? { size: sizeOf(placed) + 1, cost: Math.round(next.cost * statePart(game, placed.kind)), days: next.days } : null
+}
+
+/** Why work on the next level cannot begin, or an empty text. */
+export function whyNoUpgrade(game: Game, city: City, placed: Placed) {
+  const next = nextLevel(game, placed)
+  if (!next) return 'This is the highest level.'
+  if (placed.upgrade) return 'Work goes on here already.'
+  const g = groundOf({ ...placed, size: next.size })
+  const shape = siteShape(g.x, g.z, g.turn, g.w - 4, g.d - 4)
+  for (const o of city.placed) {
+    if (o === placed || o.waiting || !isKind(o.kind) || !BUILDS[o.kind].size) continue
+    const f = groundOf(o)
+    if (overlap(shape, siteShape(f.x, f.z, f.turn, f.w - 4, f.d - 4))) return `It needs more ground, and the ${BUILDS[o.kind].name.toLowerCase()} is in the way.`
+  }
+  return next.cost > game.money ? `You need ${Math.ceil(next.cost - game.money).toLocaleString('en')} more money.` : ''
+}
+
+/** Begin to build the next level. The old one stays open, but earns less. */
+export function startUpgrade(game: Game, id: number, kind: string): Game | null {
+  const city = game.cities.find((c) => c.id === id)
+  const placed = city?.placed.find((p) => p.kind === kind)
+  if (!city || !placed || whyNoUpgrade(game, city, placed)) return null
+  const { size, cost, days } = nextLevel(game, placed)!
+  const began = Math.floor(game.day)
+  return withPlaced(game, id, (all) => all.map((p) => (p === placed ? { ...p, paid: (p.paid ?? 0) + cost, upgrade: { size, began, ready: began + days } } : p)), -cost)
+}
+
+/** Every night: open the new levels that are ready. */
+export function finishUpgrades(game: Game): Game {
+  let now = game
+  for (const c of game.cities) {
+    for (const p of c.placed) {
+      if (!p.upgrade || p.upgrade.ready > game.day) continue
+      const { upgrade, ...done } = p
+      now = withPlaced(now, c.id, (all) => all.map((o) => (o === p ? { ...done, size: upgrade.size } : o)))
+      now = remember(now, `The ${BUILDS[p.kind as keyof typeof BUILDS].name.toLowerCase()} of ${c.name} reaches level ${upgrade.size}.`, true)
+    }
+  }
+  return now
 }
 
 /** Give a place to what was paid for on the map. */
@@ -279,6 +329,7 @@ export function whyKeep(city: City, placed: Placed, railways: Railway[] = []) {
   if (placed.kind === 'rail' && city.placed.some((p) => p.kind === 'station')) return 'The station needs this line.'
   if (placed.kind === 'rail' && city.placed.some((p) => p.kind === 'rail_bridge')) return 'Take the railway bridge away first.'
   if (isBridge(placed.kind)) return 'People live on both sides now, so the bridge stays.'
+  if (placed.upgrade) return 'Wait until the work is done.'
   return ''
 }
 
@@ -308,7 +359,7 @@ export function advance(game: Game, days: number, each?: (now: Game, step: numbe
     const midnight = now.day + step > next - 1e-7
     now = { ...now, money: now.money + income * step, day: midnight ? next : now.day + step }
     if (!midnight) break
-    now = govDay(nextDay(now))
+    now = finishUpgrades(govDay(nextDay(now)))
     income = totalIncome(now)
   }
   return now

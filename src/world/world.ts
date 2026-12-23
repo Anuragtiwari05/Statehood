@@ -1,18 +1,19 @@
 import * as THREE from 'three'
 import { CITY_VIEW } from '../game/balance'
-import { BUILDS, isBridge, type Kind } from '../game/builds'
+import { BUILDS, groundOf, isBridge, type Kind } from '../game/builds'
 import { cityGround, wideRelief, type Relief } from '../game/cityLand'
 import { RAIL_BRIDGE, RAIL_HALF, railPath, siteShape, TRACK_OFF, type Shape } from '../game/cityLines'
 import { carCount, growCity, insideShape, planCity, strip, TREE_MODELS, type Building, type Growth, type Plan, type Quarter, type Tree } from '../game/cityPlan'
 import type { City, Placed } from '../game/game'
 import { clamp, hash } from '../game/noise'
 import { findPlaces, settle, suggest, type PlaceCheck } from '../game/place'
+import { bodiesOf, sideTracks, type Body } from './bodies'
 import { CameraMan, type Look } from './camera'
 import { farBuilding, farTrees } from './far'
 import { BRIDGE_HEIGHT, landMeshes, markGeometry, padGeometry, railGeometry, roadGeometry, roadHeights, roadSides, siteGeometry, siteLevel, waterMesh } from './ground'
 import { Copies } from './instances'
 import { Library, type Model } from './library'
-import { buildingMaterial, farBuildingMaterial, farTreeMaterial, frameMaterial, groundMaterial, leafMaterial, markMaterial, padMaterial, railMaterial, roadMaterial, shared, siteMaterial, trainMaterial, waterMaterial } from './materials'
+import { builtMaterials, buildingMaterial, farBuildingMaterial, farTreeMaterial, frameMaterial, groundMaterial, leafMaterial, markMaterial, padMaterial, railMaterial, roadMaterial, shared, siteMaterial, trainMaterial, waterMaterial } from './materials'
 import { QUALITY, type Quality, type Settings } from './quality'
 import { freeTest, wildTrees, woods } from './scatter'
 import { flightAt, isFrame, modelsOf, piecesOf, siteTrees, type Piece } from './sites'
@@ -65,7 +66,7 @@ export interface Preview {
 
 /** Houses stay when people leave. */
 const mostPeople = (city: City) => city.peak ?? city.population
-const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z && p.size === b.placed[n].size && p.look === b.placed[n].look)
+const sameThings = (a: City, b: City) => a.radius === b.radius && a.placed.length === b.placed.length && a.placed.every((p, n) => p.kind === b.placed[n].kind && p.x === b.placed[n].x && p.z === b.placed[n].z && p.size === b.placed[n].size && p.look === b.placed[n].look && p.upgrade?.size === b.placed[n].upgrade?.size)
 
 /** The 3D city. Everything it makes is thrown away by dispose(). */
 export class CityWorld {
@@ -82,6 +83,8 @@ export class CityWorld {
   private kits = new Map<string, BuildingKit>()
   private buildings = new Map<string, Building & Standing>()
   private pieces: (Piece & Standing)[] = []
+  /** Platforms, roofs and bridges that are made in code. */
+  private bodies: { body: Body; group: THREE.Group; born: number }[] = []
   private plane: THREE.Group | null = null
   private lands: THREE.Mesh[] = []
   private sites!: THREE.Mesh
@@ -102,7 +105,7 @@ export class CityWorld {
   /** Engine and coach, each detailed and simple. */
   private trainKit: Copies[][][] = []
   private beams: Copies | null = null
-  private materials!: { frames: Map<THREE.Texture | null, THREE.Material>; ground: THREE.Material; painted: THREE.Material; leaves: Map<THREE.Texture | null, THREE.Material>; textured: Map<THREE.Texture | null, THREE.Material> }
+  private materials!: { frames: Map<THREE.Texture | null, THREE.Material>; ground: THREE.Material; painted: THREE.Material; leaves: Map<THREE.Texture | null, THREE.Material>; textured: Map<THREE.Texture | null, THREE.Material>; built: ReturnType<typeof builtMaterials> }
   private roads!: THREE.Mesh
   private pads!: THREE.Mesh
   private padMemory = new Map<Quarter, { position: Float32Array; pad: Float32Array }>()
@@ -257,7 +260,8 @@ export class CityWorld {
     await pause()
 
     // Things that stand on it
-    this.materials = { ground, frames: new Map(), painted: this.keep(buildingMaterial(null)), leaves: new Map(), textured: new Map() }
+    this.materials = { ground, frames: new Map(), painted: this.keep(buildingMaterial(null)), leaves: new Map(), textured: new Map(), built: builtMaterials(concrete) }
+    Object.values(this.materials.built).forEach((m) => this.keep(m))
     this.makeTrees(trees)
     this.makeCars(cars)
     this.makeLamps(lamp)
@@ -432,7 +436,7 @@ export class CityWorld {
       this.roads.geometry.dispose()
       this.roads.geometry = roadGeometry(land, plan, growth.roads)
       this.rail.geometry.dispose()
-      this.rail.geometry = plan.rail ? railGeometry(plan.rail, [...crossings.values()]) : new THREE.BufferGeometry()
+      this.rail.geometry = plan.rail ? railGeometry(plan.rail, [...crossings.values()], station ? sideTracks(station, plan.rail) : []) : new THREE.BufferGeometry()
       this.rail.visible = !!plan.rail
     }
     this.traffic.setRoads(growth)
@@ -484,6 +488,7 @@ export class CityWorld {
     const old = new Set(this.pieces.map((p) => `${p.model} ${p.x}`))
     const now = performance.now()
     this.pieces = city.placed.flatMap((p) => piecesOf(p, land, plan.crossings.find((c) => c.built && c.id === p.line), plan.rail?.gaps.find((c) => c.id === p.line)).map((piece) => this.standing(piece, rise && !old.has(`${piece.model} ${piece.x}`) ? now : 0)))
+    this.placeBodies(rise)
     this.sites.geometry.dispose()
     this.sites.geometry = siteGeometry(land, plan.sites)
     this.sites.visible = plan.sites.length > 0
@@ -495,6 +500,47 @@ export class CityWorld {
       this.plane.matrixAutoUpdate = false
       for (const p of model.lods[0]) this.plane.add(new THREE.Mesh(p.geometry, this.frameCover(p.map, model.gain)))
       this.scene.add(this.plane)
+    }
+  }
+
+  /** Put up everything that is made in code. What did not change stays. */
+  private placeBodies(rise: boolean) {
+    const { built } = this.materials
+    const old = new Map(this.bodies.map((b) => [b.body.id, b]))
+    const now = performance.now()
+    this.bodies = this.city.placed
+      .filter((p) => !p.waiting)
+      .flatMap((p) => bodiesOf(p, this.land, this.plan))
+      .map((body) => {
+        const group = new THREE.Group()
+        group.position.y = body.y
+        for (const [surface, geometry] of body.build.finish((x, y, z) => {
+          const to = body.bend(x, y, z)
+          return { ...to, y: to.y - body.y }
+        })) {
+          const mesh = new THREE.Mesh(geometry, built[surface])
+          mesh.castShadow = surface === 'stone' || surface === 'steel'
+          mesh.receiveShadow = surface !== 'lamp'
+          mesh.renderOrder = surface === 'glass' ? 3 : 0
+          group.add(mesh)
+        }
+        this.scene.add(group)
+        return { body, group, born: rise && !old.has(body.id) ? now : 0 }
+      })
+    for (const b of old.values()) this.dropBody(b.group)
+  }
+
+  private dropBody(group: THREE.Group) {
+    this.scene.remove(group)
+    for (const m of group.children) (m as THREE.Mesh).geometry.dispose()
+  }
+
+  private raise(now: number) {
+    for (const b of this.bodies) {
+      if (!b.born) continue
+      const t = clamp((now - b.born) / 2000)
+      b.group.scale.y = Math.max(0.01, 1 - (1 - t) ** 3)
+      if (t === 1) b.born = 0
     }
   }
 
@@ -678,7 +724,7 @@ export class CityWorld {
       const path = railPath(this.city, plan, land, placed.line!)
       if (path) shapes.push(ribbon(path.points, RAIL_HALF - 3))
     } else if (crossing) shapes.push(strip(crossing.a, crossing.b, crossing.roads[0].half))
-    else shapes.push(siteOutline(placed, BUILDS[kind].size!))
+    else shapes.push(siteOutline(placed))
     const paint = (list: Shape[], ink: string, up: number) => {
       const m = new THREE.Mesh(markGeometry(land, list, up), markMaterial(ink))
       m.renderOrder = 3
@@ -781,8 +827,8 @@ export class CityWorld {
     const crossing = this.plan.crossings.find((c) => c.id === p.line)
     const gap = kind === 'rail_bridge' ? this.plan.rail?.gaps.find((c) => c.id === p.line) : undefined
     if (kind === 'rail_bridge' && !gap) return false
-    const shape = gap ? strip(gap.a, gap.b, RAIL_HALF - 6) : crossing ? strip(crossing.a, crossing.b, crossing.roads[0].half + 3) : siteOutline(p, BUILDS[kind].size!)
-    const height = Math.max(6, ...piecesOf(p, this.land, crossing, gap).map((q) => (q.model === 'ship' || q.model === 'plane' ? 6 : this.library.get(q.model)!.size.y * q.stretch[1] * 0.8)))
+    const shape = gap ? strip(gap.a, gap.b, RAIL_HALF - 6) : crossing ? strip(crossing.a, crossing.b, crossing.roads[0].half + 3) : siteOutline(p)
+    const height = Math.max(6, ...this.bodies.filter((b) => b.body.id.startsWith(`${kind} ${p.x} ${p.z} `)).map((b) => b.body.high), ...piecesOf(p, this.land, crossing, gap).map((q) => (q.model === 'ship' || q.model === 'plane' ? 6 : this.library.get(q.model)!.size.y * q.stretch[1] * 0.8)))
     const base = crossing || gap ? BRIDGE_HEIGHT - 6 : siteLevel(p, this.land)
     for (let t = 5; t < 4000; t += 2.5) {
       const [x, y, z] = [from.x + way.x * t, from.y + way.y * t, from.z + way.z * t]
@@ -993,6 +1039,7 @@ export class CityWorld {
     }
     this.drive(seconds)
     this.fly()
+    this.raise(now)
     if (this.pull && this.preview) {
       const spot = this.under(this.pull.x, this.pull.y)
       if (spot) this.movePreview(spot[0] + this.grip[0], spot[1] + this.grip[1], this.preview.more, 24)
@@ -1079,6 +1126,7 @@ export class CityWorld {
     this.composer?.dispose()
     this.clearPreview()
     for (const m of [...this.lands, this.sites, this.rail]) m?.geometry.dispose()
+    for (const b of this.bodies) this.dropBody(b.group)
     this.trash.reverse().forEach((t) => t.dispose())
     this.roads?.geometry.dispose()
     this.pads?.geometry.dispose()
@@ -1099,7 +1147,10 @@ const NOWHERE: Partial<Record<Kind, string>> = {
 }
 
 /** The ground of a building as a strip from its back to its front. */
-const siteOutline = (p: Placed, [w, d]: [number, number]): Shape => siteShape(p.x, p.z, p.turn, w, d)
+const siteOutline = (p: Placed): Shape => {
+  const g = groundOf(p)
+  return siteShape(g.x, g.z, g.turn, g.w, g.d)
+}
 
 /** A strip along a bent line. */
 function ribbon(points: [number, number][], half: number): Shape {

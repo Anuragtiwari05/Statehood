@@ -99,6 +99,11 @@ export class Traffic {
     this.busy = new Set([...axes].filter(([, a]) => a.size > 1).map(([n]) => n))
   }
 
+  private onRail(node: string) {
+    const { rail } = this.plan
+    return !!rail && Number(node.split(',')[rail.along ? 1 : 0]) === rail.n
+  }
+
   /** Change the number of cars. New ones start somewhere on a road. */
   setCount(count: number) {
     const room = Math.min(count, 256, Math.floor(this.lanes.reduce((s, l) => s + (l.lively ? l.length : 0), 0) / 26))
@@ -108,6 +113,8 @@ export class Traffic {
       for (let again = 0; again < 12 && (!lane.lively || (!lane.main && this.random() < 0.5)); again++) lane = this.lanes[Math.floor(this.random() * this.lanes.length)]
       const s = lane.start + this.random() * Math.max(1, lane.stop - lane.start)
       if (this.cars.some((c) => c.lane === lane && Math.abs(c.s - s) < GAP + 2)) continue
+      // Nobody starts on the tracks.
+      if ((this.onRail(lane.to) && s > lane.length - RAIL_STOP - 4) || (this.onRail(lane.from) && s < RAIL_STOP)) continue
       this.cars.push({ kind: Math.floor(this.random() * this.kindCount), lane, s, speed: 6, best: (lane.main ? 12 : 8) * (0.85 + this.random() * 0.35), turn: null })
     }
     this.count = this.cars.length

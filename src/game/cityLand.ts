@@ -1,6 +1,6 @@
-import { CITY, CITY_VIEW } from './balance'
-import { BUILDS, isKind } from './builds'
-import { cityLines, railPath, siteShape, type RailPath } from './cityLines'
+import { CITY, CITY_VIEW, STATION } from './balance'
+import { BUILDS, groundOf, grownTo, isKind, isStop } from './builds'
+import { cityLines, railPath, siteShape, STATION_OFF, TRACK_OFF, type RailPath } from './cityLines'
 import type { City } from './game'
 import { coastDistance, landHeight, riverDistance } from './land'
 import { clamp, lerp, noise, smoothstep } from './noise'
@@ -95,6 +95,17 @@ export class Relief {
       const rail = p.kind === 'station' && this.rail
       const beside = rail ? rail.heights[nearestPoint(rail.points, p.x, p.z)] : null
       this.flatten(p.x, p.z, p.turn, BUILDS[p.kind].size!, p.kind === 'port' ? PORT_HEIGHT : beside, p.kind === 'port' ? 0.4 : 1.2)
+      if (!isStop(p.kind) || grownTo(p) < 2) continue
+      // Its larger ground gets the same height.
+      const g = groundOf(p)
+      if (p.kind === 'airport') this.flatten(g.x, g.z, g.turn, [g.w, g.d], this.height(p.x, p.z), 1.2, true)
+      else {
+        // The tracks in between keep their own height.
+        const near = BUILDS.station.size![1] / 2 + STATION_OFF + TRACK_OFF + 5
+        const far = BUILDS.station.size![1] / 2 + STATION.levels[grownTo(p) - 1].beyond
+        const q = (near + far) / 2
+        this.flatten(p.x + q * Math.sin(p.turn), p.z + q * Math.cos(p.turn), p.turn, [g.w, far - near], beside, 1.2)
+      }
     }
     return this
   }
@@ -105,7 +116,7 @@ export class Relief {
     for (let j = low(z); j <= high(z); j++) for (let i = low(x); i <= high(x); i++) run(j * this.size + i, i * this.step - this.half, j * this.step - this.half)
   }
 
-  private flatten(x: number, z: number, turn: number, [w, d]: [number, number], fixed: number | null, lowest: number) {
+  private flatten(x: number, z: number, turn: number, [w, d]: [number, number], fixed: number | null, lowest: number, again = false) {
     const [c, s] = [Math.cos(turn), Math.sin(turn)]
     let level = fixed ?? 0
     if (fixed === null) {
@@ -118,7 +129,7 @@ export class Relief {
     this.each(x, z, Math.hypot(w, d) / 2 + 70, (k, px, pz) => {
       const [dx, dz] = [px - x, pz - z]
       const out = Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - w / 2 - edge), Math.max(0, Math.abs(dx * s + dz * c) - d / 2 - edge))
-      if (out > 46 || this.heights[k] < lowest || this.taken[k]) return
+      if (out > 46 || this.heights[k] < lowest || (this.taken[k] && !(again && !out))) return
       if (!out) flat.push(k)
       this.heights[k] = lerp(level, this.heights[k], smoothstep(0, 46, out))
     })

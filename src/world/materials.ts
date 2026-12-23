@@ -432,3 +432,29 @@ void main() {
 }`,
   })
 }
+
+/** Concrete, steel and glass of everything that is made in code. Each corner has its own colour. */
+export function builtMaterials(concrete: THREE.Texture): Record<'stone' | 'steel' | 'glass' | 'lamp', THREE.Material> {
+  const grain = (key: string, m: THREE.MeshStandardMaterial, much: number) =>
+    extend(m, key, { tConcrete: { value: concrete } }, WORLD_VERTEX, [
+      ['common', 'varying vec3 vPlace;\nuniform sampler2D tConcrete;'],
+      [
+        'color_fragment',
+        `{
+  vec3 flat_ = abs(normalize(cross(dFdx(vPlace), dFdy(vPlace))));
+  vec2 g = flat_.y > 0.6 ? vPlace.xz : flat_.x > flat_.z ? vPlace.zy : vPlace.xy;
+  float a = dot(texture2D(tConcrete, g / 7.0).rgb, vec3(0.333)), b = dot(texture2D(tConcrete, g.yx / 31.0).rgb, vec3(0.333));
+  diffuseColor.rgb *= mix(1.0, clamp((a * 0.6 + b * 0.4) * 2.6, 0.45, 1.3), ${much.toFixed(2)});
+}`,
+      ],
+    ])
+  const glass = new THREE.MeshStandardMaterial({ color: '#a9ccd6', transparent: true, opacity: 0.4, roughness: 0.06, metalness: 0.75, side: THREE.DoubleSide, depthWrite: false })
+  const lamp = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 })
+  const night = { night: shared.night }
+  return {
+    stone: grain('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.75),
+    steel: grain('steel', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.25, side: THREE.DoubleSide }), 0.3),
+    glass: extend(glass, 'panes', night, [], [['common', 'uniform float night;'], ['emissivemap_fragment', 'totalEmissiveRadiance += vec3(1.0, 0.72, 0.4) * night * 0.55;']]),
+    lamp: extend(lamp, 'lamps', night, [], [['common', 'uniform float night;'], ['emissivemap_fragment', 'totalEmissiveRadiance += diffuseColor.rgb * (0.15 + night * 2.2);']]),
+  }
+}

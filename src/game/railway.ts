@@ -1,4 +1,5 @@
-import { CITY, CITY_VIEW, RAILWAY } from './balance'
+import { CITY, CITY_VIEW, RAILWAY, STATION } from './balance'
+import { sizeOf } from './builds'
 import { cityLines, readLine } from './cityLines'
 import { COUNTRIES, insideRegion } from './countries'
 import type { City, Game } from './game'
@@ -249,6 +250,13 @@ export function whyNoLine(game: Pick<Game, 'cities' | 'railways'>, a: number, b:
   if (!from || !to || a === b) return 'Choose another city.'
   for (const c of [from, to]) if (!hasStation(c)) return `${c.name} has no station yet.`
   if (lineBetween(game.railways, a, b)) return `${from.name} and ${to.name} are joined already.`
+  // Each platform is for one line. New platforms open when the work on them is done.
+  for (const c of [from, to]) {
+    const station = c.placed.find((p) => p.kind === 'station')!
+    const lines = game.railways.filter((r) => r.a === c.id || r.b === c.id).length
+    if (lines < STATION.levels[sizeOf(station) - 1].platforms) continue
+    return station.upgrade ? `The new platforms in ${c.name} are not ready yet.` : `No free platform in ${c.name}. Upgrade its station first.`
+  }
   return ''
 }
 

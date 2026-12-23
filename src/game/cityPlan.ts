@@ -1,7 +1,7 @@
-import { CITY_VIEW as V } from './balance'
-import { BUILDS, isBridge, isKind, type Kind } from './builds'
+import { CITY_VIEW as V, STATION } from './balance'
+import { BUILDS, groundOf, grownTo, isBridge, isKind, type Kind } from './builds'
 import type { Relief } from './cityLand'
-import { cityLines, isHome, MAIN_U, MAIN_V, overlap, RAIL_HALF, siteShape, type Lines, type RailPath, type Shape } from './cityLines'
+import { cityLines, isHome, MAIN_U, MAIN_V, overlap, RAIL_HALF, siteShape, STATION_OFF, type Lines, type RailPath, type Shape } from './cityLines'
 import type { City, Placed } from './game'
 import { clamp, hash } from './noise'
 
@@ -75,6 +75,8 @@ export interface Site {
   placed: Placed
   kind: Kind
   shape: Shape
+  /** Ground beside it that stays free of houses, where the tracks of a large station come together. */
+  throat: Shape[]
   /** Middle of the side where people come in. */
   gate: [number, number]
 }
@@ -175,8 +177,8 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
   const placed = (city.placed ?? []).filter((p) => !p.waiting)
   const sites = placed.filter((p) => isKind(p.kind) && BUILDS[p.kind].size).map(makeSite)
   const closed = sites.map((s) => {
-    const [w, d] = BUILDS[s.kind].size!
-    return siteShape(s.placed.x, s.placed.z, s.placed.turn, w + 9, d + 9)
+    const g = groundOf(s.placed)
+    return siteShape(g.x, g.z, g.turn, g.w + 9, g.d + 9)
   })
 
   // Blocks
@@ -326,8 +328,9 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
       const way = roadTo(site)
       if (way) roadsTo.push(way)
       const wayShape = way && strip(way.points[0], way.points[10], way.half + 4)
-      const shape = siteShape(p.x, p.z, p.turn, BUILDS[site.kind].size![0] - 3, BUILDS[site.kind].size![1] - 3)
-      for (const [q, s] of shapes) if (overlap(shape, s) || (wayShape && overlap(wayShape, s))) closedQuarters.add(q)
+      const g = groundOf(p)
+      const own = [siteShape(g.x, g.z, g.turn, g.w - 3, g.d - 3), ...site.throat]
+      for (const [q, s] of shapes) if (own.some((shape) => overlap(shape, s)) || (wayShape && overlap(wayShape, s))) closedQuarters.add(q)
     }
     // Used ground keeps its number in the row, so that the houses around it do not change.
     order = [...head, ...tail.filter((q) => !closedQuarters.has(q)).sort(byDistance)]
@@ -349,7 +352,8 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
   /** An airport or port lies outside the streets. It gets its own road to the nearest crossing, and the streets from there to the middle are open. */
   function roadTo(site: Site): Road | null {
     if (!isLarge(site)) return null
-    const own = siteShape(site.placed.x, site.placed.z, site.placed.turn, BUILDS[site.kind].size![0] - 4, BUILDS[site.kind].size![1] - 4)
+    const g = groundOf(site.placed)
+    const own = siteShape(g.x, g.z, g.turn, g.w - 4, g.d - 4)
     const nodes = new Map<string, { place: [number, number]; half: number }>()
     for (const road of open) {
       if (road.id.startsWith('way')) continue
@@ -371,13 +375,30 @@ export function planCity(city: CityToPlan, land: Relief): Plan {
   return { ...lines, radius, roads: [...open, ...roadsTo], blocks, order, sites, rail, crossings: useful, served, needed, shapes, rank }
 }
 
+/** Beside a large station its tracks come together on both sides. No houses stand there. */
+function throats(station: Placed): Shape[] {
+  const level = grownTo(station)
+  if (level < 2) return []
+  const [w, d] = BUILDS.station.size!
+  const [c, s] = [Math.cos(station.turn), Math.sin(station.turn)]
+  const rail = d / 2 + STATION_OFF
+  const edge = d / 2 + STATION.levels[level - 1].beyond
+  return [-1, 1].map((side) =>
+    [[w / 2, rail + RAIL_HALF], [w / 2, edge], [w / 2 + throat(level) * 0.8, rail + RAIL_HALF + 3], [w / 2 + throat(level) * 0.8, rail + RAIL_HALF]].map(([a, q]): [number, number] => [station.x + a * side * c + q * s, station.z - a * side * s + q * c]),
+  )
+}
+/** Metres on which the extra tracks of a station come together. */
+export const throat = (level: number) => (level < 4 ? 80 : 120)
+
 export function makeSite(placed: Placed): Site {
   const kind = placed.kind as Kind
-  const [w, d] = BUILDS[kind].size!
-  const shape = siteShape(placed.x, placed.z, placed.turn, w, d)
+  const g = groundOf(placed)
+  const shape = siteShape(g.x, g.z, g.turn, g.w, g.d)
   // The front of a station is its platform, so people come in at the back.
-  const [p, q] = kind === 'station' ? [shape[0], shape[1]] : [shape[2], shape[3]]
-  return { placed, kind, shape, gate: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] }
+  const [w, d] = BUILDS[kind].size!
+  const base = siteShape(placed.x, placed.z, placed.turn, w, d)
+  const [p, q] = kind === 'station' ? [base[0], base[1]] : [base[2], base[3]]
+  return { placed, kind, shape, throat: kind === 'station' ? throats(placed) : [], gate: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] }
 }
 
 /** The ground of a straight road. */

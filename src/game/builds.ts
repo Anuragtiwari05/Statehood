@@ -1,4 +1,4 @@
-import { ARMY_BASE, BUILD, PLACING, SCORE, SERVICE, type BuildNumbers } from './balance'
+import { AIRPORT, ARMY_BASE, BUILD, PLACING, SCORE, SERVICE, STATION, UPGRADE, type BuildNumbers } from './balance'
 import type { Placed } from './game'
 import { strength } from './works'
 
@@ -24,7 +24,7 @@ export const BUILDS: Record<Kind, BuildInfo> = {
   factory: { name: 'Factory', group: 'services', about: 'Work for people who find none. Its goods bring money.', size: [84, 82] },
   army: { name: 'Army base', group: 'services', about: 'Trains soldiers. Defence HQ leads them.', size: [150, 78] },
   rail: { name: 'Railway line', group: 'transport', about: 'Tracks through the city. The station needs them.' },
-  station: { name: 'Railway station', group: 'transport', about: 'Two cities with a station can be joined by rail.', size: [104, 40] },
+  station: { name: 'Railway station', group: 'transport', about: 'Two cities with a station can be joined by rail. Each platform is for one line.', size: [104, 40] },
   airport: { name: 'Airport', group: 'transport', about: 'Runway, terminal and tower. Visitors bring money.', size: [560, 170] },
   port: { name: 'Port', group: 'transport', about: 'Ships and cranes. Trade brings money every day.', size: [260, 100] },
   rail_bridge: { name: 'Railway bridge', group: 'bridges', about: 'Steel. Takes your railway line over the river.' },
@@ -74,6 +74,34 @@ export const sizesOf = (kind: string) => (kind === 'army' ? ARMY_BASE.cost.lengt
 /** The price of making a service or an army base one size bigger, or null when it cannot grow any more. */
 export const biggerCost = (placed: Placed) => (placed.kind === 'army' ? ARMY_BASE.cost[sizeOf(placed)] ?? null : isService(placed.kind) && sizeOf(placed) < SERVICE.serves.length ? serviceCost(placed.kind, sizeOf(placed) + 1) : null)
 
+// Stations and airports grow in levels, and that takes time.
+
+export type Stop = 'station' | 'airport'
+export const isStop = (kind: string): kind is Stop => kind === 'station' || kind === 'airport'
+export const levelsOf = (kind: Stop): readonly (BuildNumbers & { days: number })[] => (kind === 'station' ? STATION.levels : AIRPORT.levels)
+/** The largest level that has ground here already. Work on the next level needs its ground from the first day. */
+export const grownTo = (p: Pick<Placed, 'size' | 'upgrade'>) => Math.max(sizeOf(p), p.upgrade?.size ?? 1)
+
+/** The numbers of a building at its size. */
+export function numbersOf(p: Pick<Placed, 'kind' | 'size'>): BuildNumbers {
+  if (p.kind === 'army') return { ...BUILD.army, upkeep: ARMY_BASE.upkeep[sizeOf(p) - 1], safety: ARMY_BASE.safety[sizeOf(p) - 1] }
+  return isStop(p.kind) ? levelsOf(p.kind)[sizeOf(p) - 1] : numbers(p.kind)
+}
+
+/** Share of its normal money that a place earns now. */
+export const earning = (p: Pick<Placed, 'upgrade'>) => (p.upgrade ? 1 - UPGRADE.less : 1)
+
+/** The piece of ground of a building: its middle, width and depth. A station also takes ground on the other side of its tracks. */
+export function groundOf(p: Pick<Placed, 'kind' | 'x' | 'z' | 'turn' | 'size' | 'upgrade'>) {
+  const [w, d] = BUILDS[p.kind as Kind].size!
+  const level = grownTo(p) - 1
+  const front = p.kind === 'station' ? STATION.levels[level].beyond : 0
+  const [behind, right] = p.kind === 'airport' ? [AIRPORT.levels[level].behind, AIRPORT.levels[level].right] : [0, 0]
+  const [a, b] = [right / 2, (front - behind) / 2]
+  const [c, s] = [Math.cos(p.turn), Math.sin(p.turn)]
+  return { x: p.x + a * c + b * s, z: p.z - a * s + b * c, turn: p.turn, w: w + right, d: d + front + behind }
+}
+
 const known = new WeakMap<Placed[], Effects>()
 /** Everything that the buildings of the player do for one city. */
 export function effects(placed: Placed[]): Effects {
@@ -88,12 +116,12 @@ export function effects(placed: Placed[]): Effects {
       if (p.kind === 'factory') all.goods += SERVICE.serves[sizeOf(p) - 1] * SERVICE.goods * strength(p.worn)
       continue
     }
-    const n = p.kind === 'army' ? { ...BUILD.army, upkeep: ARMY_BASE.upkeep[sizeOf(p) - 1], safety: ARMY_BASE.safety[sizeOf(p) - 1] } as BuildNumbers : numbers(p.kind)
+    const n = numbersOf(p)
     // Worn out buildings do only a part of their work.
     const s = strength(p.worn)
     all.upkeep += n.upkeep
-    all.income += (n.income ?? 0) * s
-    all.perPerson += (n.perPerson ?? 0) * s
+    all.income += (n.income ?? 0) * s * earning(p)
+    all.perPerson += (n.perPerson ?? 0) * s * earning(p)
     all.tax += (n.tax ?? 0) * s
     all.jobs += (n.jobs ?? 0) * s
     all.safety += (n.safety ?? 0) * s
