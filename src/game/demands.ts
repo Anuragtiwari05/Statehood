@@ -1,9 +1,10 @@
 import { cityCapacity } from './area'
-import { CITY, DEMANDS, GOV, PEOPLE, SERVICE } from './balance'
+import { CITY, DEMANDS, GOV, MINISTERS, PEOPLE, SERVICE } from './balance'
 import { BUILDS, serviceCost, SERVICES, sizeOf, type Service } from './builds'
 import { expandCity, expandCost, checkExpand, makeBigger, orderService, type City, type Game } from './game'
 import { cityRepairs, hasOffice, landPrice, push, remember, repairCity, statePart, stateOfCity, statesOf, withGov, wornShare } from './gov'
 import { stateOf, today } from './growth'
+import { favour, giveGrant, grantCost, stanceOf, whyNoGrant } from './ministers'
 import { checkPromises } from './parliament'
 import { politicsDay } from './politics'
 import { warDay } from './war'
@@ -12,8 +13,9 @@ import { worldDay } from './world'
 /** A letter to the player. Each one comes from something that is really wrong. */
 export interface Demand {
   id: number
-  kind: 'service' | 'train' | 'farmers' | 'state' | 'tax' | 'prices' | 'repair' | 'space'
+  kind: 'service' | 'train' | 'farmers' | 'state' | 'tax' | 'prices' | 'repair' | 'space' | 'minister'
   city?: number
+  state?: number
   service?: Service
   day: number
 }
@@ -54,6 +56,14 @@ export function letterOf(game: Game, d: Demand): Letter {
   const city = game.cities.find((c) => c.id === d.city)
   const name = city?.name ?? ''
   switch (d.kind) {
+    case 'minister': {
+      const n = d.state!
+      const m = game.gov.ministers[n]
+      const state = statesOf(game.gov)[n].name
+      const cost = grantCost(game, n)
+      const why = whyNoGrant(game, n)
+      return { who: `${m.name}, chief minister of ${state}`, title: `${state} gets nothing from you`, text: stanceOf(m) === 'enemy' ? 'We send you our taxes, and you forget us. My people ask me why we still pay.' : 'Our roads and our offices need money. I would like to say something good about you.', yes: `Money for the state of ${state}.`, no: 'They speak against you, and some of the tax does not reach you.', cost, why: cost > game.money ? '' : why }
+    }
     case 'service': {
       const kind = d.service!
       const { from, size, cost } = enough(game, city!, kind)
@@ -82,7 +92,7 @@ export function letterOf(game: Game, d: Demand): Letter {
   }
 }
 
-const keyOf = (d: Pick<Demand, 'kind' | 'city' | 'service'>) => `${d.kind}:${d.city ?? ''}:${d.service ?? ''}`
+const keyOf = (d: Pick<Demand, 'kind' | 'city' | 'service' | 'state'>) => `${d.kind}:${d.city ?? d.state ?? ''}:${d.service ?? ''}`
 
 /** Is the reason for a letter still there? */
 function real(game: Game, d: Demand) {
@@ -99,6 +109,8 @@ function real(game: Game, d: Demand) {
       return gov.tax > GOV.tax.normal
     case 'prices':
       return gov.inflation > 6
+    case 'minister':
+      return !!gov.ministers[d.state!] && gov.ministers[d.state!].support < MINISTERS.friend && (gov.ministers[d.state!].paid ?? -1) < d.day
     case 'repair':
       return !!city && wornShare(city) > 0.2
     case 'space':
@@ -132,6 +144,10 @@ export function wishes(game: Game): Wish[] {
     const far = Math.min(...cities.filter((o) => o.capital).map((o) => Math.hypot(o.x - c.x, o.z - c.z)))
     if (!c.capital && gov.wish === null && c.population > DEMANDS.statePeople && !gov.states.some((o) => o.city === c.id) && (others.length || (far > 9 && gov.moods[state] < 62))) list.push({ kind: 'state', city: c.id, points: 7 })
   })
+  // Only from states where the player has a city.
+  gov.ministers.forEach((m, n) => {
+    if (m.support < MINISTERS.letter.below && !whyNoGrant({ ...game, money: Infinity }, n) && cities.some((c) => stateOfCity(gov, c) === n)) list.push({ kind: 'minister', state: n, points: 5 + (MINISTERS.letter.below - m.support) * 0.2 })
+  })
   if (gov.tax >= GOV.tax.normal + 2) list.push({ kind: 'tax', points: (gov.tax - GOV.tax.normal) * 3 })
   if (gov.inflation > GOV.inflation.limit - 2) list.push({ kind: 'prices', points: gov.inflation * 1.4 })
   if (game.villages < PEOPLE.villages * 0.9 && cities.length) list.push({ kind: 'farmers', points: 6 + (1 - game.villages / PEOPLE.villages) * 8 })
@@ -144,7 +160,7 @@ export function wishes(game: Game): Wish[] {
 const drop = (game: Game, d: Demand): Game => withGov(game, { demands: game.gov.demands.filter((o) => o.id !== d.id), asked: { ...game.gov.asked, [keyOf(d)]: Math.floor(game.day) } })
 const feel = (game: Game, d: Demand, points: number): Game => {
   const city = game.cities.find((c) => c.id === d.city)
-  return push(game, { what: 'mood', points, until: game.day + DEMANDS.moodDays, state: city ? stateOfCity(game.gov, city) : undefined })
+  return push(game, { what: 'mood', points, until: game.day + DEMANDS.moodDays, state: city ? stateOfCity(game.gov, city) : d.state })
 }
 
 /** Say yes or no to a letter. Null when a yes is not possible. */
@@ -154,6 +170,7 @@ export function answer(game: Game, id: number, yes: boolean): Game | null {
   const letter = letterOf(game, d)
   const city = game.cities.find((c) => c.id === d.city)
   const said = `${letter.who}: "${letter.title}."`
+  if (!yes && d.kind === 'minister') return remember(favour(push(drop(game, d), { what: 'mood', points: MINISTERS.letter.mood, until: game.day + DEMANDS.moodDays, state: d.state }), d.state!, MINISTERS.letter.no), `${said} You said no.`, false)
   if (!yes) {
     let now = remember(feel(drop(game, d), d, d.kind === 'farmers' ? DEMANDS.no / 2 : DEMANDS.no), `${said} You said no.`, false)
     if (d.kind === 'service' && d.service === 'hospital') now = push(now, { what: 'living', points: -DEMANDS.sick.living, until: game.day + DEMANDS.sick.days, city: d.city })
@@ -164,6 +181,7 @@ export function answer(game: Game, id: number, yes: boolean): Game | null {
   }
   if (letter.why || letter.cost > game.money) return null
   let now: Game | null = game
+  if (d.kind === 'minister') return drop(giveGrant(game, d.state!) ?? game, d)
   if (d.kind === 'service') {
     const { from, size } = enough(game, city!, d.service!)
     for (let n = from; n < size && now; n++) now = n ? makeBigger(now, d.city!, d.service!) : orderService(now, d.city!, d.service!)

@@ -192,6 +192,11 @@ button.score { border: 0; border-radius: 0; }
 .offices li, .bills li, .shares li { display: grid; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--rule); line-height: 1.25; }
 .offices li { grid-template-columns: 72px 1fr auto; }
 .offices li > span, .bills li > span, .shares li > span { display: grid; gap: 1px; }
+.states li { grid-template-columns: auto 1fr auto; }
+.heads { display: flex !important; }
+.heads .portrait { width: 44px; height: 44px; border-radius: 50%; }
+.heads .portrait + .portrait { margin-left: -12px; }
+.nations small .plus, .nations small .minus { font-weight: 700; }
 .offices .missing img { filter: grayscale(1); opacity: 0.5; }
 .offices .missing > span { color: var(--soft); }
 .bills li { grid-template-columns: 1fr auto; }
@@ -279,15 +284,21 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
   .stat b { font-size: 1.08rem; }
   .stat i, .gov span { display: none; }
   .clock { gap: 4px; }
-  .date { font-size: 0.9rem; }
+  .date { width: min-content; min-width: 48px; font-size: 0.86rem; line-height: 1.1; white-space: normal; text-align: right; }
+  .date span { display: block; white-space: nowrap; }
+  .bar { padding-inline: 11px; }
+  .gov { padding: 0 8px; gap: 6px; }
   .call { grid-template-columns: 92px 1fr; gap: 12px; }
   .call .portrait { width: 92px; height: 92px; }
   .nations li { grid-template-columns: 56px 1fr auto; gap: 10px; }
   .nations .portrait { width: 56px; height: 56px; }
-  .speeds button { min-width: 40px; }
+  .speeds button { min-width: clamp(33px, 9.6vw, 44px); }
   .gov { padding: 0 10px; }
   .offices li { grid-template-columns: 1fr auto; }
   .offices img { display: none; }
+  .offices.states li { grid-template-columns: auto 1fr auto; }
+  .heads .portrait { width: 34px; height: 34px; }
+  .heads .portrait + .portrait { margin-left: -14px; }
 }
 @media (max-height: 560px) and (min-width: 720px) {
   .dock { top: calc(64px + env(safe-area-inset-top)); }
@@ -462,4 +473,10 @@ select { font: 700 1.05rem var(--serif); min-height: 46px; padding: 0 10px; colo
   .places button { flex: none; }
   .trains.card { width: auto; max-height: 62%; gap: 10px; }
   .inside .numbers { grid-template-columns: repeat(4, auto); }
+}
+/* Very small phones */
+@media (max-width: 379px) {
+  .bar { column-gap: 5px; }
+  .gov { padding: 0 5px; }
+  .speeds { gap: 0; }
 }

@@ -1,8 +1,9 @@
-import { DEMANDS, GOV, LAWS, SERVICE, type LawNumbers } from './balance'
+import { DEMANDS, GOV, LAWS, MINISTERS, SERVICE, type LawNumbers } from './balance'
 import { BUILDS, sizeOf, type Service } from './builds'
 import type { City, Game } from './game'
 import { happiness, hasOffice, push, remember, stateOfCity, statesOf, withGov, type LawId } from './gov'
 import { problems, stateOf } from './growth'
+import { favour, newMinister, votesFrom } from './ministers'
 import { changeRule } from './politics'
 import { clamp, hash } from './noise'
 
@@ -126,9 +127,10 @@ function chances(game: Game, b: Bill) {
   const V = GOV.vote
   const like = popular(game, b)
   const promise = b.promise && !(b.kind === 'tax' && b.tax! > game.gov.tax && wanted(game)?.kind === 'tax')
+  const states = votesFrom(game.gov)
   return {
-    own: clamp(V.own + (happiness(game) - 50) * V.happy + like * V.popularOwn + (b.soft ? V.softOwn : 0) + (promise ? V.promiseOwn : 0), 0.05, 0.98),
-    other: clamp(V.other + like * V.popularOther + (b.soft ? V.softOther : 0) + (promise ? V.promiseOther : 0), 0.01, 0.95),
+    own: clamp(V.own + states.own + (happiness(game) - 50) * V.happy + like * V.popularOwn + (b.soft ? V.softOwn : 0) + (promise ? V.promiseOwn : 0), 0.05, 0.98),
+    other: clamp(V.other + states.other + like * V.popularOther + (b.soft ? V.softOther : 0) + (promise ? V.promiseOther : 0), 0.01, 0.95),
   }
 }
 
@@ -200,7 +202,7 @@ function enact(game: Game, b: Bill): Game {
   const city = game.cities.find((c) => c.id === b.city)
   if (!city) return game
   const old = stateOfCity(gov, city)
-  const next = withGov(game, { states: [...gov.states, { name: b.name!.trim().slice(0, 18), x: city.x, z: city.z, city: city.id }], moods: [...gov.moods, gov.moods[old]], wish: gov.wish === city.id ? null : gov.wish })
+  const next = withGov(game, { states: [...gov.states, { name: b.name!.trim().slice(0, 18), x: city.x, z: city.z, city: city.id }], moods: [...gov.moods, gov.moods[old]], ministers: [...gov.ministers, { ...newMinister(gov.moods.length, game.day, true, gov.ministers), support: 72, favour: MINISTERS.kept }], wish: gov.wish === city.id ? null : gov.wish })
   return push(next, { what: 'mood', points: DEMANDS.yes * 2, until: game.day + 360, state: next.gov.moods.length - 1 })
 }
 
@@ -215,6 +217,7 @@ export function checkPromises(game: Game): Game {
     if (!done && game.day < p.by) continue
     now = withGov(now, { promises: now.gov.promises.filter((o) => o !== p) })
     const state = p.city ? stateOfCity(now.gov, now.cities.find((c) => c.id === p.city)!) : undefined
+    if (state !== undefined) now = favour(now, state, done ? MINISTERS.kept : MINISTERS.notKept)
     now = done
       ? remember(push(now, { what: 'mood', points: DEMANDS.yes, until: game.day + DEMANDS.moodDays, state }), `You kept your promise: ${p.text}.`, true)
       : remember(withGov(push(now, { what: 'mood', points: DEMANDS.no * 1.4, until: game.day + DEMANDS.moodDays * 1.5, state }), { seats: Math.max(GOV.leastOwn, now.gov.seats - DEMANDS.lostSeats), broken: now.gov.broken + 1 }), `You broke your promise: ${p.text}. Your party lost ${DEMANDS.lostSeats} seats.`, false)

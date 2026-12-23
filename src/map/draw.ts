@@ -7,6 +7,7 @@ import { DEPOSITS, WORK_NAMES, type Work } from '../game/works'
 import { MAP_HALF, type Atlas } from './atlas'
 import { drawCity, drawDeposit, drawFlag, drawWork, iconSize, stamp } from './glyphs'
 import { drawArrow, drawFlows, type Flows } from './flows'
+import { drawDam, type DamState } from './dam'
 import { EDGE, INK } from './ink'
 import { COUNTRY_NAMES, RANGE_NAMES, STATE_NAMES, WATER_NAMES, type Name } from './names'
 
@@ -150,7 +151,7 @@ function bridgesOf(r: Railway) {
 }
 
 /** The printed page: everything that only changes when the player moves the map. */
-export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[], railways: Railway[], works: Work[], states: NewState[], home = '', fallen: number[] = []) {
+export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[], railways: Railway[], works: Work[], states: NewState[], home = '', fallen: number[] = [], dam: DamState | null = null) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.globalAlpha = 1
   g.fillStyle = INK.seaFar
@@ -198,9 +199,16 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
     g.lineWidth = r.width + Math.max(0.1, 1.6 * px)
     g.stroke(r.path)
   }
-  g.strokeStyle = INK.river
+  // Below a closed dam the river is thin, and its dry bed shows.
   for (const r of atlas.rivers) {
-    g.lineWidth = Math.max(r.width, 1.4 * px)
+    const left = r.below && dam ? 1 - dam.missing * 0.9 : 1
+    if (left < 1) {
+      g.strokeStyle = '#d9c593'
+      g.lineWidth = Math.max(r.width, 1.4 * px)
+      g.stroke(r.path)
+    }
+    g.strokeStyle = INK.river
+    g.lineWidth = Math.max(r.width * left, 1.2 * px)
     g.stroke(r.path)
   }
   g.fillStyle = INK.river
@@ -236,6 +244,12 @@ export function drawPage(g: Ctx, atlas: Atlas, v: View, s: Screen, cities: City[
     if (works.some((w) => Math.abs(w.x - d.x) < 1.5 && Math.abs(w.z - d.z) < 1.2)) continue
     if (NEIGHBOUR_TOWNS.some((t) => Math.abs(t.x - d.x) < 2.6 && Math.abs(t.z - d.z) < 2)) continue
     stamp(g, d.sprite, d.x, d.z, d.width, d.width * v.scale * s.ratio)
+  }
+
+  if (dam) {
+    g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0)
+    drawDam(g, v, s, dam)
+    useMapSpace(g, v, s)
   }
 
   // Before the first city, only the player's own land is bright.

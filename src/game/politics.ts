@@ -1,6 +1,7 @@
 import { GOV, POLITICS, RULES } from './balance'
 import type { Game } from './game'
 import { capitalOf, happiness, push, remember, statesOf, stateOfCity, withGov } from './gov'
+import { chosenBy, ownPeople } from './ministers'
 import { respect, trust, type Rule } from './nations'
 import { clamp, hash } from './noise'
 import { checkPromises, OPPOSITION, wanted, type Promised } from './parliament'
@@ -85,7 +86,7 @@ export function holdElection(game: Game): Game {
   const seats = states.reduce((sum, s) => sum + s.won, 0)
   const end = seats >= POLITICS.win ? 'won' : seats >= POLITICS.coalition ? 'coalition' : 'lost'
   const outcome: Outcome = { day: Math.floor(game.day), seats, states, end, asks: end === 'coalition' ? wanted(game) : null }
-  let now = withGov(game, { election: null, outcome, broken: 0, seats, lost: end !== 'won' })
+  let now = withGov(game, { election: null, outcome, broken: 0, seats, lost: end !== 'won', ministers: chosenBy(game.gov, states, game.day) })
   if (end === 'won') return remember(push(withGov(now, { nextElection: game.day + POLITICS.every }), { what: 'mood', points: 5, until: game.day + 120 }), `You won the election with ${seats} of ${GOV.seats} seats.`, true)
   now = withGov(now, { nextElection: game.day + POLITICS.again })
   return remember(now, end === 'lost' ? `You lost the election. Your party has only ${seats} seats. ${OPPOSITION} blocks every bill until people vote again.` : `No party won the election. You have ${seats} seats and need helpers.`, false)
@@ -106,7 +107,7 @@ export function changeRule(game: Game, rule: Rule): Game {
   if (rule === old) return game
   let now = withGov(game, { rule, anger: 0 })
   if (rule === 'dictator') {
-    now = withGov(now, { election: null, lost: false, outcome: null })
+    now = withGov(now, { election: null, lost: false, outcome: null, ministers: ownPeople(now.gov, game.day) })
     now = push(now, { what: 'mood', points: POLITICS.seize.mood, until: game.day + POLITICS.seize.days })
     for (const n of [2, 3, 4]) now = trust(now, n, -POLITICS.seize.trust, 'You took power without a vote.')
     now = respect(trust(now, 1, POLITICS.seize.trust / 2, 'You took power with a strong hand.'), -18)

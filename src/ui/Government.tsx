@@ -4,6 +4,7 @@ import { biggerCost, BUILDS, sizeOf } from '../game/builds'
 import { COUNTRIES } from '../game/countries'
 import { knownArmy, nation } from '../game/nations'
 import { answer, letterOf } from '../game/demands'
+import { seatsFrom, stanceOf } from '../game/ministers'
 import { budgetLines, dateText, totalIncome, type Game } from '../game/game'
 import {
   allRepairs, borrow, budgetDue, capitalOf, happiness, hasOffice, loanLimit, payBack, printAmount, printMoney, protesting, repairAll, setBudget, setGuard, setInterest, setStyle, setTax, withGov,
@@ -12,15 +13,17 @@ import {
 } from '../game/gov'
 import { billName, billProblem, LAW_TEXT, objection, OPPOSITION, softTax, stateCities, support, unfair, vote, wanted, type Bill, type Result } from '../game/parliament'
 import { amount, Close, Coin, perDay } from './bits'
+import { MinisterFace } from './faces'
 import { Hall } from './Hall'
 import { useVotes } from './hallVotes'
+import { States } from './States'
 import { useGame, type Room } from './store'
 import { CountryName, HowYouRule, Vote } from './Vote'
 import { tensionWord, WarRoom, World } from './World'
 
 const RoomView = lazy(() => import('../world/RoomView'))
 
-type Office = Exclude<Room, 'all' | 'world' | 'vote'>
+type Office = Exclude<Room, 'all' | 'world' | 'vote' | 'states'>
 const OFFICES: Office[] = ['parliament', 'office', 'bank', 'finance', 'revenue', 'court', 'defence']
 const percent = (n: number) => `${(Math.round(n * 10) / 10).toFixed(n % 1 ? 1 : 0)}%`
 /** A bill that another room wants to bring. */
@@ -62,6 +65,7 @@ export function Government() {
   const { openRoom } = useGame.getState()
   if (room === 'world') return <World />
   if (room === 'vote') return <Vote />
+  if (room === 'states') return <States />
   if (room === 'all') {
     return (
       <div className="rooms" onClick={(e) => e.target === e.currentTarget && openRoom(null)}>
@@ -152,6 +156,23 @@ function Offices() {
           <Letters />
         </>
       )}
+      <h3>States</h3>
+      <ul className="offices states">
+        <li>
+          <span className="heads">
+            {game.gov.ministers.slice(0, 4).map((m) => (
+              <MinisterFace key={m.name} face={m.face} name={m.name} mood={stanceOf(m) === 'friend' ? 'happy' : stanceOf(m) === 'enemy' ? 'angry' : 'calm'} />
+            ))}
+          </span>
+          <span>
+            <strong>Chief ministers</strong>
+            <span>
+              {game.gov.ministers.filter((m) => stanceOf(m) === 'friend').length} of {game.gov.ministers.length} support you{game.gov.ministers.some((m) => stanceOf(m) === 'enemy') ? `, ${game.gov.ministers.filter((m) => stanceOf(m) === 'enemy').length} against you` : ''}.
+            </span>
+          </span>
+          <button onClick={() => openRoom('states')}>Open</button>
+        </li>
+      </ul>
       <h3>Buildings</h3>
       <ul className="offices">
         {OFFICES.map((id) => {
@@ -469,7 +490,10 @@ function Debate({ bill, onChange, onBack, onVote }: { bill: Bill; onChange: (b: 
           <i style={{ transform: `scaleX(${yes / 100})` }} />
           <s />
         </span>
-        <small>You need {GOV.seats / 2 + 1} of {GOV.seats} votes. A lost vote makes people doubt you.</small>
+        <small>
+          You need {GOV.seats / 2 + 1} of {GOV.seats} votes. A lost vote makes people doubt you.
+          {seatsFrom(game.gov) !== 0 && ` The chief ministers ${seatsFrom(game.gov) > 0 ? 'bring' : 'take'} about ${Math.abs(seatsFrom(game.gov))} of them.`}
+        </small>
       </div>}
       {stopped && <p className="problem">The Supreme court will stop this. {stopped}</p>}
       {problem && <p className="problem todo">{problem}</p>}

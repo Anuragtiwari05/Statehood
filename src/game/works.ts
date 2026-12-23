@@ -4,6 +4,7 @@ import { COUNTRIES, insideRegion } from './countries'
 import type { City, Game } from './game'
 import { coastDistance, forest, landHeight, riverDistance } from './land'
 import { clamp, smoothstep } from './noise'
+import { watered } from './river'
 
 export type Raw = 'coal' | 'iron' | 'oil'
 export type WorkKind = 'farm' | Raw
@@ -105,8 +106,9 @@ export interface Supply {
 }
 
 /** more: share of extra food that a law brings. */
-export function supply({ cities, villages, works }: Pick<Game, 'cities' | 'villages' | 'works'>, more = 1): Supply {
-  const sum = (kind: WorkKind) => works.reduce((s, w) => s + (w.kind === kind ? gives(w) : 0), 0)
+export function supply(game: Pick<Game, 'cities' | 'villages' | 'works'> & Partial<Pick<Game, 'world' | 'day'>>, more = 1): Supply {
+  const { cities, villages, works } = game
+  const sum = (kind: WorkKind) => works.reduce((s, w) => s + (w.kind === kind ? gives(w) * (kind === 'farm' ? watered(w, game) : 1) : 0), 0)
   const farms = sum('farm') * more
   const need = cities.reduce((s, c) => s + factoryPeople(c), 0)
   const raw = { coal: sum('coal'), iron: sum('iron'), oil: sum('oil') }

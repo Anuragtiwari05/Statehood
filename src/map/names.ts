@@ -31,7 +31,7 @@ export const WATER_NAMES: Name[] = [
   { text: 'Darya-e-Sitara', x: -9.2, z: 8.6, size: 0.95, space: 0.1, turn: 1.6, most: 20 },
   { text: 'Neela Darya', x: -31.4, z: -3, size: 1, space: 0.12, turn: 1.5, most: 20 },
 ]
-export const RANGE_NAMES: Name[] = [{ text: 'Koh-e-Barf', x: -10, z: -21.6, size: 1.9, space: 0.35, turn: 0.02, bend: 0.1 }]
+export const RANGE_NAMES: Name[] = [{ text: 'Koh-e-Barf', x: 12.5, z: -21.6, size: 1.9, space: 0.35, turn: -0.17, bend: 0.1 }]
 
 
 /** Is this place under one of the big names? Trees and hills keep clear of them. */

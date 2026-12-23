@@ -30,7 +30,7 @@ export interface LineDraft {
 }
 
 /** Where the player is inside the government. */
-export type Room = 'all' | 'world' | 'vote' | 'parliament' | 'office' | 'bank' | 'finance' | 'revenue' | 'court' | 'defence'
+export type Room = 'all' | 'world' | 'vote' | 'states' | 'parliament' | 'office' | 'bank' | 'finance' | 'revenue' | 'court' | 'defence'
 
 interface State {
   ready: boolean

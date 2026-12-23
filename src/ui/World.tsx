@@ -4,7 +4,7 @@ import { COUNTRIES } from '../game/countries'
 import { dateText, type Game } from '../game/game'
 import { atWar, countryName, free, knownArmy, landTax, leaderOf, nation, peopleOf, tradeWith, worth } from '../game/nations'
 import { askPeace, DEALS, lead, raiseArmy, reserves, whyNoArmy } from '../game/war'
-import { careFor, councilVote, decide, greeting, loanSum, MOTIONS, portPrice, talk, tell, visit, whyNotTalk, whyNoVote, type CouncilVote, type Motion, type Topic } from '../game/world'
+import { careFor, councilVote, decide, greeting, loanSum, MOTIONS, portPrice, talk, tell, visit, waterPrice, whyNotTalk, whyNoVote, type CouncilVote, type Motion, type Topic } from '../game/world'
 import { mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
 import { amount, Close, Coin, intoFocus, perDay } from './bits'
@@ -168,7 +168,7 @@ function Neighbour({ n }: { n: number }) {
 }
 
 const ASK: Record<Topic, string> = {
-  trade: 'Let us trade', stop: 'I stop our trade', borrow: 'Lend me money', repay: 'Here is your money', ally: 'Let us stand together', warn: 'I warn you', sorry: 'I am sorry', help: 'I want to help you', sanction: 'I close the border', port: `Sell me ${WORLD.port.name}`, peace: 'Peace',
+  trade: 'Let us trade', stop: 'I stop our trade', borrow: 'Lend me money', repay: 'Here is your money', ally: 'Let us stand together', warn: 'I warn you', sorry: 'I am sorry', help: 'I want to help you', sanction: 'I close the border', port: `Sell me ${WORLD.port.name}`, peace: 'Peace', water: 'Open the gates of the dam',
 }
 
 /** A phone call with a leader. */
@@ -179,7 +179,7 @@ function Call({ n }: { n: number }) {
   const o = nation(game, n)
   const t = game.gov.tension[n - 1]
   const war = o.war !== null
-  const topics: Topic[] = war ? [] : [o.deal ? 'stop' : 'trade', o.loan ? 'repay' : 'borrow', 'ally', 'warn', 'sorry', 'help', 'sanction', ...(n === 2 && game.world.port !== 0 ? (['port'] as Topic[]) : [])]
+  const topics: Topic[] = war ? [] : [o.deal ? 'stop' : 'trade', o.loan ? 'repay' : 'borrow', 'ally', 'warn', 'sorry', 'help', 'sanction', ...(n === 1 && game.world.dam ? (['water'] as Topic[]) : []), ...(n === 2 && game.world.port !== 0 ? (['port'] as Topic[]) : [])]
   const about = (k: Topic) =>
     ({
       trade: `About ${amount(tradeWith(game, n))} a day`,
@@ -193,6 +193,7 @@ function Call({ n }: { n: number }) {
       sanction: o.sanction === 'us' ? 'Goods can pass again' : 'No goods from them',
       port: amount(portPrice(game)),
       peace: '',
+      water: `${waterPrice(game) ? amount(waterPrice(game)) : 'For free, because he trusts you'}, for one year`,
     })[k]
   return (
     <>

@@ -1,12 +1,13 @@
-import { GOV, WAR, WORLD } from './balance'
+import { GOV, RIVER, WAR, WORLD } from './balance'
 import { COUNTRIES } from './countries'
 import type { Game } from './game'
 import { push, remember, totalMoney, withGov } from './gov'
 import { atWar, countryName, free, knownArmy, leaderOf, nation, respect, strength, tense, tradeWith, trust, withNation, withWorld, worth, type News } from './nations'
 import { clamp, hash } from './noise'
+import { missing, riverFarms, startDam } from './river'
 import { declare, makePeace, terms } from './war'
 
-export type Topic = 'trade' | 'borrow' | 'repay' | 'ally' | 'warn' | 'sorry' | 'help' | 'stop' | 'sanction' | 'port' | 'peace'
+export type Topic = 'trade' | 'borrow' | 'repay' | 'ally' | 'warn' | 'sorry' | 'help' | 'stop' | 'sanction' | 'port' | 'peace' | 'water'
 /** What a leader says back. */
 export interface Answer {
   game: Game
@@ -18,6 +19,7 @@ const day = (game: Game) => Math.floor(game.day)
 const said = (game: Game, n: number, what: string): Game => withNation(game, n, { talked: { ...nation(game, n).talked, [what]: day(game) } })
 /** Money that a leader would lend. */
 export const loanSum = (game: Game, n: number) => Math.round((Math.max(WORLD.loan.least, totalMoney(game) * WORLD.loan.share) * WORLD.rich[n - 1]) / 500) * 500
+export const waterPrice = (game: Game) => (nation(game, 1).trust >= RIVER.free ? 0 : worth(game, RIVER.price))
 export const portPrice = (game: Game) => worth(game, (nation(game, 2).trust > 70 ? 0.7 : 1) * WORLD.port.price)
 /** Why a topic is not possible now, or an empty text. */
 export function whyNotTalk(game: Game, n: number, t: Topic) {
@@ -33,6 +35,9 @@ export function whyNotTalk(game: Game, n: number, t: Topic) {
   if (t === 'repay' && o.loan!.sum > game.money) return 'You do not have enough money.'
   if (t === 'ally' && o.ally) return 'You are friends already.'
   if (t === 'help' && game.money < worth(game, WORLD.help)) return 'You do not have enough money.'
+  if (t === 'water' && (n !== 1 || !game.world.dam)) return 'They have no dam on your river.'
+  if (t === 'water' && game.world.dam!.deal > Math.max(game.day, game.world.dam!.done) + 60) return 'He lets the water through already.'
+  if (t === 'water' && game.money < waterPrice(game)) return 'You do not have enough money.'
   if (t === 'port' && (n !== 2 || game.world.port === 0)) return 'They cannot help you with that.'
   if (t === 'port' && game.money < portPrice(game)) return 'You do not have enough money.'
   if (game.day - (o.talked[t] ?? -999) < WORLD.again && !['repay', 'help', 'stop', 'sanction'].includes(t)) return 'You talked about this a few days ago.'
@@ -106,6 +111,11 @@ export function talk(game: Game, n: number, t: Topic): Answer | null {
     case 'port': {
       if (o.trust < 62) return no('The port? My father died for that port. You ask too much, my dear.')
       return { game: givePort(trust({ ...now, money: now.money - portPrice(game) }, 2, 4, 'You bought the port like an honest merchant.'), 0, 'The Queen sold you her right to the port.'), text: 'My dear, you are a better merchant than I am. The port is yours.', good: true }
+    }
+    case 'water': {
+      const dam = game.world.dam!
+      const deal = Math.max(dam.deal, dam.done, day(game)) + RIVER.days
+      return { game: remember(withWorld(now, { dam: { ...dam, deal } }, -waterPrice(game)), `The gates of the dam on ${RIVER.name} stay open for you.`, true), text: `${S.yes} The water comes for one more year.`, good: true }
     }
     case 'peace':
       return null
@@ -239,6 +249,12 @@ export function tell(game: Game, e: News): Told {
       return { who: 'World council', title: `Two countries want ${WORLD.port.name}`, text: `The empire left a harbour on the gulf between you and Gulzameen. Queen Ilsa says it is hers. General Varko has no sea at all and wants it too. For now the world council keeps it. It would bring you ${sumText(worth(game, WORLD.port.money))} a day.`, choices: [{ text: 'We want it as well', hint: 'Both of them hear it. The tension rises.' }, { text: 'Stay out of it for now', hint: 'You can still ask for it later.' }, { text: 'Let the Queen have it', hint: 'She becomes a much better friend.' }] }
     case 'rebels':
       return { who: `People of ${land}`, title: `People in ${land} rise against you`, text: 'They burned your flag in the main square. "This is still our land," they shout.', choices: [{ text: 'Send food and doctors', hint: 'They calm down slowly.', cost: worth(game, WAR.land.help.cost) }, { text: 'Let them rule themselves', hint: 'Quiet at once, but only half of the tax.' }, { text: 'Send the army', hint: 'Quiet for some weeks. They hate you more.' }] }
+    case 'dam': {
+      const farms = riverFarms(game).length
+      return { who: leader, title: `${leader} builds a dam on ${RIVER.name}`, text: `The river comes from his mountains. In ${RIVER.dam.days} days the dam is ready, and then ${farms ? `your ${farms} ${farms === 1 ? 'farm' : 'farms'} along the river` : 'every farm that you build along the river'} will get much less water.`, choices: [{ text: 'Pay for the water', hint: 'The gates stay open for you for one year.', cost: worth(game, RIVER.price) }, { text: 'Warn him', hint: strength(game, 1) > 0.55 ? 'Your army is strong enough. He will build a small one.' : 'Your army is weak. He may laugh at you.' }, { text: 'Let him build it', hint: 'No trouble with him, but less food later.' }] }
+    }
+    case 'water':
+      return { who: leader, title: `${leader} asks for more water`, text: `"Your farms drink ${RIVER.name} before it reaches us. My fields are dry, and my people look at me." ${land} is the last country on the river.`, choices: [{ text: 'Share the water', hint: `Your farms on the river grow ${Math.round(RIVER.shared * 100)}% less for one year. She will thank you.` }, { text: 'Sell her the water', hint: `The same, but she pays ${sumText(worth(game, RIVER.price * 0.7))}. She does not like it.` }, { text: 'Say no', hint: 'Your farms keep everything. The tension rises.' }] }
     case 'join':
       return { who: leader, title: `${leader} comes to help you`, text: `${land} is your ally. "You are not alone. My army is on its way."`, choices: [{ text: 'Thank you', hint: `An army of ${land} fights beside you.` }, { text: 'Stay out of this', hint: `${land} stays safe, and thanks you for it.` }] }
   }
@@ -310,6 +326,17 @@ export function decide(game: Game, id: number, choice: number): Game | null {
       if (choice === 1) return withNation(now, n, { free: true, calm: Math.max(o.calm, 62) })
       return respect(withNation(now, n, { calm: clamp(o.calm + 12, 0, 100), trust: Math.max(0, o.trust - 15) }), -8)
     }
+    case 'dam': {
+      const { takes, small, days } = RIVER.dam
+      if (choice === 0) return trust(startDam(now, takes, day(game) + days + RIVER.days), 1, 5, 'You paid for the water like a man of business.')
+      if (choice === 2) return trust(startDam(now, takes), 1, 2)
+      if (strength(game, 1) > 0.55) return remember(tense(startDam(now, small), 1, 4), 'General Varko builds only a small dam.', true)
+      return tense(trust(startDam(now, takes), 1, -6, 'You warned me with empty words.'), 1, 9)
+    }
+    case 'water':
+      if (choice === 2) return tense(trust(now, 4, -11, 'You drank our river dry.'), 4, 9)
+      now = withWorld(now, { shares: day(game) + RIVER.days }, choice === 1 ? worth(game, RIVER.price * 0.7) : 0)
+      return choice === 0 ? respect(tense(trust(now, 4, 17, 'You shared the river with us.'), 4, -10), 4) : trust(now, 4, -4, 'You sold us our own river.')
     case 'join':
       return choice === 0 ? withNation(now, n, { talked: { ...nation(now, n).talked, join: day(game) } }) : trust(now, n, 4, 'You kept us out of your war.')
   }
@@ -337,6 +364,8 @@ function findNews(game: Game): Omit<News, 'id' | 'day'> | null {
   }
   if (open.includes(1) && strength(game, 1) < 0.5 && gov.tension[0] > 25) list.push({ kind: 'insult', from: 1, points: gov.tension[0] * 0.5 + luck(3) * 26 })
   if (open.includes(3) && luck(4) > 0.45) list.push({ kind: 'flood', from: 3, points: 18 + luck(5) * 24 })
+  if (open.includes(1) && !w.dam && game.day > RIVER.dam.from) list.push({ kind: 'dam', from: 1, points: 24 + gov.tension[0] * 0.3 + luck(7) * 24 })
+  if (open.includes(4) && riverFarms(game).length > 1 && w.shares < game.day && luck(8) > 0.4) list.push({ kind: 'water', from: 4, points: 14 + riverFarms(game).length * 3 + luck(9) * 20 })
   if (open.includes(4) && nation(game, 4).secret !== null && luck(6) > 0.6) list.push({ kind: 'secret', from: 4, with: nation(game, 4).secret!, points: 30 })
   const next = list.filter((e) => !lately(e.kind) && game.day - (gov.asked[`news:${e.kind}:${e.from}`] ?? -999) > (e.kind === 'demand' ? 120 : 300)).sort((a, b) => b.points - a.points)[0]
   if (!next) return null
@@ -350,11 +379,17 @@ export function worldDay(game: Game): Game {
   let now = game
   const w = () => now.world
   if (w().trip && now.day >= w().trip!.until) now = comeHome(now)
+  const dam = w().dam
+  if (dam && !dam.told && now.day >= dam.done) {
+    now = withWorld(now, { dam: { ...dam, told: true } })
+    const dry = missing(now) > 0
+    now = remember(dry ? push(now, { what: 'mood', points: -4, until: now.day + 120 }) : now, dry ? `The dam in Sangistan is ready. ${RIVER.name} carries much less water now.` : 'The dam in Sangistan is ready. The gates are open for you.', !dry)
+  }
   // Nobody waits for ever.
   for (const e of w().news) {
     if (now.day - e.day < WORLD.events.wait || !w().news.includes(e)) continue
     const silent = w().silent + 1
-    const quiet = { insult: 0, rival: 0, spies: 1, flood: 1, secret: 0, debt: 2, demand: 1, peace: 2, port: 1, rebels: 2, join: 1 }[e.kind]
+    const quiet = { insult: 0, rival: 0, spies: 1, flood: 1, secret: 0, debt: 2, demand: 1, peace: 2, port: 1, rebels: 2, join: 1, dam: 2, water: 2 }[e.kind]
     now = withWorld(decide(now, e.id, quiet) ?? withWorld(now, { news: w().news.filter((x) => x !== e) }), { silent })
     if (silent >= WORLD.events.weak) now = withWorld(remember(push(respect(now, -4), { what: 'mood', points: -9, until: now.day + 150 }), 'People say that you never decide anything. They think you are weak.', false), { silent: 0 })
   }

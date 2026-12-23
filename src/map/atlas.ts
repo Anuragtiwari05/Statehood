@@ -1,5 +1,6 @@
 import { LAND } from '../game/balance'
 import { COUNTRIES, insideAll, insideRegion, STATES, type Region } from '../game/countries'
+import { DAM_AT } from './dam'
 import { coastDistance, forest, LAKE, landHeight, riverDistance, RIVERS } from '../game/land'
 import { clamp, hash, noise, smoothstep } from '../game/noise'
 import { contour, makeGrid, makeGrids, sample, toPath, type Grid } from './contour'
@@ -26,7 +27,8 @@ export interface Atlas {
   /** Everything outside the player's country. */
   abroad: Path2D
   states: Path2D
-  rivers: { path: Path2D; width: number }[]
+  /** below: this part is below the dam of Sangistan. */
+  rivers: { path: Path2D; width: number; below: boolean }[]
   lake: Path2D
   seaPaint: HTMLCanvasElement
   landPaint: HTMLCanvasElement
@@ -191,7 +193,7 @@ export function buildAtlas(): Atlas {
     homeBorder: toPath(homeLines),
     states: stateLines(STATES),
     // Rivers get wider on their way to the sea.
-    rivers: RIVERS.flatMap((river) => {
+    rivers: RIVERS.flatMap((river, r) => {
       const pieces = 7
       const n = river.points.length
       return Array.from({ length: pieces }, (_, k) => {
@@ -202,7 +204,7 @@ export function buildAtlas(): Atlas {
           const p = river.points[i]
           path.lineTo(p.x + (noise(i * 0.35, 3) - 0.5) * 0.5, p.z + (noise(i * 0.35, 9) - 0.5) * 0.5)
         }
-        return { path, width: 0.2 + (k / pieces) * 0.42 }
+        return { path, width: 0.2 + (k / pieces) * (r === 4 ? 0.12 : 0.42), below: r === 0 || (r === 4 && from >= DAM_AT - 1) }
       })
     }),
     lake,

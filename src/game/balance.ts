@@ -549,6 +549,51 @@ export const POLITICS = {
   seize: { mood: -16, days: 360, trust: 14 },
 }
 
+/** Chief ministers of the states. */
+export const MINISTERS = {
+  start: { own: 64, other: 44 },
+  /** Support from which they help, and below which they fight the player. */
+  friend: 60,
+  enemy: 40,
+  /** Support follows the happiness of the state above or below this one. */
+  mood: 50,
+  follows: 1,
+  party: 12,
+  broken: 4,
+  /** Share of the way in one day, and how fast favours are forgotten. */
+  drift: 0.02,
+  forget: 0.994,
+  mostFavour: 32,
+  /** Share of the tax and goods that a friend gives more, and an enemy holds back. */
+  gives: 0.03,
+  holds: 0.05,
+  /** When all of them agree, this share of the members changes sides. */
+  votes: { own: 0.05, other: 0.1 },
+  grant: { least: 1000, person: 0.2, again: 90, favour: 18, mood: 4, days: 150 },
+  promise: 7,
+  kept: 14,
+  notKept: -18,
+  /** Sending one home. The court allows it only below this happiness. */
+  dismiss: { after: 180, court: 45, mood: 9, days: 180, others: 7 },
+  /** They write a letter below this support. */
+  letter: { below: 42, no: -12, mood: -4 },
+}
+
+/** The river that comes from Sangistan and goes on to Zarkhez. */
+export const RIVER = {
+  name: 'Darya-e-Sitara',
+  dam: { days: 150, takes: 0.6, small: 0.25, from: 240 },
+  /** Farms up to this far from the river live from it. A dry river takes this share of their food. */
+  reach: 6,
+  hurts: 0.7,
+  /** Share of their food that farms lose when the player lets more water through to Zarkhez. */
+  shared: 0.15,
+  /** Price for one year of water. A leader who trusts the player this much asks for nothing. */
+  price: 4000,
+  free: 62,
+  days: 360,
+}
+
 /** In the order of COUNTRIES, without the player's. */
 export const WORLD = {
   trust: [30, 55, 60, 50],

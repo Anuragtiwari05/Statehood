@@ -30,6 +30,8 @@ export const RIVERS: Path[] = [
   makePath([[-30, -20], [-34, -10], [-33, 2], [-37, 12], [-54, 15], [-66, 12], [-86, 16]], false, 0.4),
   makePath([[30, -36], [33, -26], [32, -14], [37, -6], [36, 6], [38, 17], [36, 24], [33, 29]], false, 0.4),
   makePath([[-3, -21], [-5, -30], [-2, -40], [-6, -50], [-2, -60], [-5, -80]], false, 0.4),
+  // Snow water from Sangistan runs through a gap in the mountains into the lake of the first river.
+  makePath([[-27, -25.5], [-20, -25.6], [-14.5, -24.4], [-11, -21.5], [-9, -18], [-8.2, -14], [-6.4, -10.8]], false, 0.4),
 ]
 export const LAKE = { x: -6, z: -9.4, radius: 1.7 }
 

@@ -3,6 +3,7 @@ import { effects, isKind, isService, numbers, serviceCost, sizeOf, trainedSoldie
 import { regionAt, STATES, type Region } from './countries'
 import type { City, Game, Placed } from './game'
 import { scores } from './growth'
+import { firstMinisters, heldBack, ministersDay, type Minister } from './ministers'
 import { tensionGoal, worldLines, type Rule } from './nations'
 import { clamp } from './noise'
 import { railwayMoney } from './timetable'
@@ -64,6 +65,8 @@ export interface Gov {
   laws: { id: LawId; soft: boolean; since: number }[]
   /** Happiness in each state, 0 to 100. */
   moods: number[]
+  /** The chief minister of each state. */
+  ministers: Minister[]
   pushes: Push[]
   states: NewState[]
   /** The city whose people wait for a vote about their own state. */
@@ -111,6 +114,7 @@ export const newGov = (): Gov => ({
   seats: GOV.own,
   laws: [],
   moods: STATES.map(() => GOV.mood.base),
+  ministers: firstMinisters(STATES.length),
   pushes: [],
   states: [],
   wish: null,
@@ -188,6 +192,13 @@ export function rulesOf(game: Pick<Game, 'gov' | 'cities' | 'villages' | 'works'
     if (p.city === undefined || p.until <= day || (p.what !== 'work' && p.what !== 'living')) continue
     const old = local.get(p.city) ?? { work: 0, living: 0 }
     local.set(p.city, { ...old, [p.what]: old[p.what] + p.points })
+  }
+  // A chief minister who is against the player holds back a part of the money.
+  for (const c of game.cities) {
+    const share = heldBack(gov.ministers[stateOfCity(gov, c)])
+    if (!share) continue
+    const old = local.get(c.id) ?? { work: 0, living: 0 }
+    local.set(c.id, { ...old, work: old.work + share })
   }
   const rules: Rules = {
     tax:
@@ -324,7 +335,7 @@ export function govDay(game: Game): Game {
   // Workers learn at school, a little every day.
   const speed = (2 * (1 + lawSum(gov, 'skill'))) / GOV.skill.days
   const taught = cities.map((c) => ({ ...c, skill: clamp((c.skill ?? 0) + (Math.min(1, effects(c.placed).serves.school / Math.max(1, c.population)) - 0.5) * speed) }))
-  let now: Game = { ...game, cities: taught, gov: { ...gov, inflation, printed: gov.printed * GOV.print.fade, moods, soldiers, tension, pushes } }
+  let now: Game = { ...game, cities: taught, gov: { ...gov, inflation, printed: gov.printed * GOV.print.fade, moods, ministers: ministersDay(gov), soldiers, tension, pushes } }
   if (day % 30 === 0) {
     const more = 30 / WEAR.days
     const older = <T extends { worn?: number }>(t: T): T => ({ ...t, worn: Math.min(1, (t.worn ?? 0) + more) })

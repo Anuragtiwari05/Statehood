@@ -3,6 +3,7 @@ import { giveDesigns } from './bridges'
 import { SERVICES } from './builds'
 import { SAVE_VERSION, totalPopulation, type City, type Game } from './game'
 import { newGov, type Gov } from './gov'
+import { firstMinisters } from './ministers'
 import { newWorld } from './nations'
 import { firstTrain, levelFor } from './timetable'
 
@@ -80,6 +81,7 @@ export async function readSave(): Promise<SaveFile | null> {
 export function upgrade(old: Game): Game {
   // Governments from before the elections get their first one in a year at the earliest.
   const gov = { ...newGov(), nextElection: Math.max(POLITICS.every, Math.floor(old.day) + 360), ...((old.gov ?? pastOf(old)) as Partial<Gov>) }
+  gov.ministers = firstMinisters(gov.moods.length, Math.floor(old.day), old.gov?.ministers)
   const railways = old.railways ?? []
   // Lines from before the timetable get their normal train.
   // Stations and airports from before the levels keep what they had.
@@ -88,7 +90,7 @@ export function upgrade(old: Game): Game {
     const lines = () => railways.filter((r) => r.a === c.id || r.b === c.id).length
     return old ? { ...c, placed: c.placed.map((p) => (p.size ? p : p.kind === 'station' ? { ...p, size: levelFor(lines()) } : p.kind === 'airport' ? { ...p, size: 2 } : p)) } : c
   }
-  const game = giveDesigns({ ...old, cities: old.cities.map(levels), railways, trains: old.trains ?? railways.map(firstTrain), works: old.works ?? [], gov, world: old.world ?? newWorld() })
+  const game = giveDesigns({ ...old, cities: old.cities.map(levels), railways, trains: old.trains ?? railways.map(firstTrain), works: old.works ?? [], gov, world: { ...newWorld(), ...old.world } })
   if (game.villages !== undefined) return game
   return {
     ...game,

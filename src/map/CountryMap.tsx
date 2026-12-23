@@ -8,6 +8,7 @@ import type { World } from '../game/nations'
 import { buildAtlas, MAP_HALF, stateLines, type Atlas } from './atlas'
 import { armyWidth, drawWar, shownSites } from './war'
 import { drawOverlay, drawPage, iconWidth, MAP_FONTS, toMap, toScreen, workWidth, type Screen, type View } from './draw'
+import { damKey, damState } from './dam'
 import { flowsOf } from './flows'
 
 const MAX_SCALE = 64
@@ -170,7 +171,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
       const still = !trip && !fingers.size && now - movedAt > 160
       const low = Math.min(spareX / screen.width, spareY / screen.height) < MARGIN * 0.5
       if (dirtyPage || spareX < 0 || spareY < 0 || grown > 1.7 || (still && (grown !== 1 || low))) {
-        drawPage(g, atlas, view, sheet, s.game.cities, s.game.railways, s.game.works, s.game.gov.states, s.game.gov.name, taken(s.game.world))
+        drawPage(g, atlas, view, sheet, s.game.cities, s.game.railways, s.game.works, s.game.gov.states, s.game.gov.name, taken(s.game.world), damState(s.game))
         Object.assign(drawn, view)
         page.current!.style.transform = ''
         dirtyPage = false
@@ -204,7 +205,7 @@ export function CountryMap({ onReady }: { onReady: () => void }) {
     const unsubscribe = useGame.subscribe((s, before) => {
       dirtyTop = true
       if (s.game.cities.length !== before.game.cities.length || s.game.railways !== before.game.railways || s.game.works.length !== before.game.works.length) dirtyPage = true
-      if (s.game.gov.name !== before.game.gov.name) dirtyPage = true
+      if (s.game.gov.name !== before.game.gov.name || damKey(s.game) !== damKey(before.game)) dirtyPage = true
       if (atlas && taken(s.game.world).join() !== taken(before.game.world).join()) {
         atlas.capture(taken(s.game.world))
         dirtyPage = true

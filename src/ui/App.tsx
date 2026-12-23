@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { CITY, LEVELS, TIME } from '../game/balance'
+import { CITY, LEVELS, RIVER, TIME } from '../game/balance'
+import { damText } from '../game/river'
 import { COUNTRIES, regionAt } from '../game/countries'
 import {
   areaKm2, builtNames, checkSite, cityCapacity, cityCost, cityIncome, cityLevel, cityUpkeep, cleanName, dateText, siteFeatures, totalIncome, totalPopulation, type City,
@@ -9,6 +10,7 @@ import { checkWork, depositAt, farmLand, workCost, WORK_NAMES } from '../game/wo
 import { coastDistance } from '../game/land'
 import { CountryMap, mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
+import { DAM } from '../map/dam'
 import { flowsOf } from '../map/flows'
 import { amount, Close, Coin, Face, Flag, Globe, perDay, Person, Pillars, Shield } from './bits'
 import { Government } from './Government'
@@ -74,7 +76,7 @@ function TopBar() {
         </>
       )}
       <div className="clock">
-        <span className="date">{planning ? 'Clock stopped' : dateText(game.day)}</span>
+        <span className="date">{planning ? 'Clock stopped' : dateText(game.day).split(', ').map((t, k) => <span key={k}>{k ? t : `${t}, `}</span>)}</span>
         <div className="speeds" role="group" aria-label="Game speed">
           {TIME.speeds.map((v) => (
             <button key={v} aria-pressed={speed === v} aria-label={v ? `Speed ${v}` : 'Pause'} onClick={() => setSpeed(v)}>
@@ -121,6 +123,18 @@ function SpotCard() {
     )
   }
   const foreign = !home && coastDistance(spot.x, spot.z) > 0
+  if (game.world.dam && Math.hypot(DAM.x - spot.x, DAM.z - spot.z) < 2.4) {
+    return (
+      <section className="card">
+        <Close onClick={clear} />
+        <h2>The dam on {RIVER.name}</h2>
+        <p>{damText(game)}</p>
+        <button className="main" onClick={() => phone(1)}>
+          Call {COUNTRIES[1].leader}
+        </button>
+      </section>
+    )
+  }
   if (!check.ok) {
     return (
       <section className="card">

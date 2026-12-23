@@ -4,6 +4,7 @@ import type { Game } from './game'
 import type { Gov } from './gov'
 import { NEIGHBOUR_TOWNS } from './land'
 import { clamp } from './noise'
+import type { Dam } from './river'
 
 /** The rules of the three ways to govern. */
 export type Rule = keyof typeof RULES
@@ -68,7 +69,7 @@ export interface Strike {
 /** Something that happened outside and waits for a decision. */
 export interface News {
   id: number
-  kind: 'insult' | 'rival' | 'spies' | 'flood' | 'secret' | 'debt' | 'demand' | 'peace' | 'port' | 'rebels' | 'join'
+  kind: 'insult' | 'rival' | 'spies' | 'flood' | 'secret' | 'debt' | 'demand' | 'peace' | 'port' | 'rebels' | 'join' | 'dam' | 'water'
   /** The neighbour. */
   from: number
   /** Another country in the story. */
@@ -90,6 +91,10 @@ export interface World {
   silent: number
   /** 0 is the player. null means that the world council keeps it. */
   port: number | null
+  /** Sangistan's dam on the shared river. */
+  dam: Dam | null
+  /** The player lets more water through to Zarkhez until this day. */
+  shares: number
   trip: { to: number; until: number } | null
   /** The day of the last vote in the world council. */
   council: number
@@ -110,6 +115,8 @@ export const newWorld = (): World => ({
   lastNews: 0,
   silent: 0,
   port: null,
+  dam: null,
+  shares: 0,
   trip: null,
   council: -999,
   armies: [],
