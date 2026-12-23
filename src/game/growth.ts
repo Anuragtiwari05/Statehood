@@ -1,5 +1,5 @@
 import { CITY, PEOPLE, SCORE, WEATHER } from './balance'
-import { effects, type Service } from './builds'
+import { effects, SERVICES, type Service } from './builds'
 import { COUNTRIES } from './countries'
 import { cityCapacity } from './area'
 import type { City, Game } from './game'
@@ -22,11 +22,10 @@ export interface Place {
   score: number
 }
 
-const places = new Map<string, Place>()
+const places = new Map<number, { z: number; radius: number; place: Place }>()
 export function placeOf({ x, z, radius }: Pick<City, 'x' | 'z' | 'radius'>): Place {
-  const key = `${x},${z},${radius}`
-  const old = places.get(key)
-  if (old) return old
+  const old = places.get(x)
+  if (old?.z === z && old.radius === radius) return old.place
   let coast = false
   let woods = 0
   let hills = 0
@@ -51,7 +50,7 @@ export function placeOf({ x, z, radius }: Pick<City, 'x' | 'z' | 'radius'>): Pla
     tense: near,
     score: clamp(L.base + (river ? L.river : 0) + (coast ? L.coast : 0) + (woods >= 5 ? L.forest : 0) + (hills >= 5 ? L.hills : 0) - near * L.border, 0, 100),
   }
-  places.set(key, place)
+  places.set(x, { z, radius, place })
   return place
 }
 
@@ -91,9 +90,11 @@ export function cityState(city: Scored, weather: Weather, links = 0, rules: Rule
 
   const has = { ...e.serves }
   if (drought) has.water *= WEATHER.droughtWater[place.river ? 1 : 0]
-  const needs = Object.fromEntries(Object.keys(has).map((k) => [k, people])) as Record<Service, number>
+  const needs = { ...has }
+  for (const k of SERVICES) needs[k] = people
   needs.power *= heat ? WEATHER.heatPower : weather.season % 2 ? WEATHER.seasonPower : 1
-  const met = Object.fromEntries(Object.keys(has).map((k) => [k, Math.min(1, has[k as Service] / needs[k as Service])])) as Record<Service, number>
+  const met = { ...has }
+  for (const k of SERVICES) met[k] = Math.min(1, has[k] / needs[k])
 
   const workers = people * SCORE.workers
   // A factory of the right size gives work to everyone who finds none.

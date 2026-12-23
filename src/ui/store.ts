@@ -352,3 +352,5 @@ export const useGame = create<State>((set, get) => {
 })
 
 if (import.meta.env.MODE !== 'production') Object.assign(window, { statehood: useGame })
+// After a change in the rules the page starts again from the save. Two copies of the game must never run beside each other.
+import.meta.hot?.accept(() => location.reload())

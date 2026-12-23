@@ -140,11 +140,15 @@ export const capitalOf = (game: Pick<Game, 'cities'>) => game.cities.find((c) =>
 export const hasOffice = (game: Pick<Game, 'cities'>, kind: string) => !!capitalOf(game)?.placed.some((p) => p.kind === kind)
 
 export const statesOf = (gov: Pick<Gov, 'states'>): Region[] => (gov.states.length ? [...STATES, ...gov.states] : STATES)
-const where = new Map<string, number>()
+/** The last answer for each list of states and each place. This is asked many times for every day. */
+const where = new WeakMap<object, Map<number, { z: number; index: number }>>()
 export function stateOfCity(gov: Pick<Gov, 'states'>, { x, z }: Pick<City, 'x' | 'z'>) {
-  const key = `${x},${z},${gov.states.map((s) => s.city)}`
-  let index = where.get(key)
-  if (index === undefined) where.set(key, (index = regionAt(statesOf(gov), x, z)))
+  let list = where.get(gov.states)
+  if (!list) where.set(gov.states, (list = new Map()))
+  const old = list.get(x)
+  if (old?.z === z) return old.index
+  const index = regionAt(statesOf(gov), x, z)
+  list.set(x, { z, index })
   return index
 }
 
