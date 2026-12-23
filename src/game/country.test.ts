@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { DEMANDS, GOV, SERVICE, TIME, WEAR } from './balance'
+import { ARMY_BASE, DEMANDS, GOV, SERVICE, TIME, WEAR } from './balance'
 import { effects, SERVICES } from './builds'
 import { answer, letterOf, listen, wishes } from './demands'
-import { advance, foundCity, newGame, passTimeAway, totalIncome, type City, type Game, type Placed } from './game'
+import { advance, foundCity, makeBigger, newGame, passTimeAway, totalIncome, type City, type Game, type Placed } from './game'
 import { borrow, happiness, moneyLines, payBack, printMoney, push, repairAll, rulesOf, setBudget, setInterest, setTax, statesOf, withGov } from './gov'
 import { stateOf } from './growth'
 import { billProblem, checkPromises, support, unfair, vote, wanted, type Bill } from './parliament'
@@ -19,6 +19,25 @@ function country(change: Partial<Game> = {}, placed: Placed[] = [...offices, ...
   return { ...newGame(7), money: 100_000, day: 400, cities, nextId: 20, villages: 2_200_000, ...change }
 }
 const law = (id: Bill['law'], more: Partial<Bill> = {}): Bill => ({ kind: 'law', law: id, soft: false, promise: false, ...more })
+
+describe('army bases', () => {
+  it('train more soldiers when they are bigger, and cost more', () => {
+    const run = (size: number) => {
+      let game = country({ money: 1e6 }, [...offices, ...everything(4), thing('army', { size })])
+      for (let d = 0; d < 260; d++) game = advance(game, 1)
+      return game
+    }
+    const small = run(1)
+    let big = country({ money: 1e6 }, [...offices, ...everything(4), thing('army')])
+    big = makeBigger(big, 1, 'army')!
+    expect(big.cities[0].placed.at(-1)).toMatchObject({ kind: 'army', size: 2 })
+    expect(big.money).toBe(1e6 - ARMY_BASE.cost[1])
+    const largest = run(ARMY_BASE.cost.length)
+    expect(small.gov.soldiers).toBeCloseTo(GOV.army.start + ARMY_BASE.soldiers[0], -2)
+    expect(largest.gov.soldiers).toBeCloseTo(GOV.army.start + ARMY_BASE.soldiers.at(-1)!, -2)
+    expect(makeBigger(largest, 1, 'army')).toBeNull()
+  })
+})
 
 describe('farms and mines', () => {
   it('stand on free land of the country, and mines on their coal, iron or oil', () => {

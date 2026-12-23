@@ -159,5 +159,131 @@
     "licence": "CC Attribution",
     "page": "https://sketchfab.com/3d-models/627c684249a848f99f84b6941caddc49",
     "uid": "627c684249a848f99f84b6941caddc49"
+  },
+  "atm": {
+    "name": "ATM MACHINE",
+    "author": "Pieter Ferreira",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/b90a744d75e54dc194c592200a8d56f6",
+    "uid": "b90a744d75e54dc194c592200a8d56f6"
+  },
+  "bakery": {
+    "name": "Bakery Display Case",
+    "author": "mmcmindes",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/50e0f0f7e37b4a80a6b809a8831835c2",
+    "uid": "50e0f0f7e37b4a80a6b809a8831835c2"
+  },
+  "bin": {
+    "name": "Japanese Trash Can",
+    "author": "ditovirnantio",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/477e8292037043508fcfcaed32805ca8",
+    "uid": "477e8292037043508fcfcaed32805ca8"
+  },
+  "diner": {
+    "name": "Diner-counter",
+    "author": "Lanzaman",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/61a8b17cb1784b05901e83e8d42d403d",
+    "uid": "61a8b17cb1784b05901e83e8d42d403d"
+  },
+  "drinks": {
+    "name": "Japan Vending Machine Soft Drink",
+    "author": "ditovirnantio",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/431394ee886141349e187fb8dcc2307a",
+    "uid": "431394ee886141349e187fb8dcc2307a"
+  },
+  "escalator": {
+    "name": "Yürüyen Merdiven ( Escalator )",
+    "author": "SS3D",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/93fbc863638144e182946c4472c40230",
+    "uid": "93fbc863638144e182946c4472c40230"
+  },
+  "gates": {
+    "name": "3 Ticket Gates",
+    "author": "€r!c",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/150c6cd064db4d61aebf50e0e17c562e",
+    "uid": "150c6cd064db4d61aebf50e0e17c562e"
+  },
+  "hallbench": {
+    "name": "Park Bench",
+    "author": "selfie 3D scan",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/a94e6192075548b68af878e57db2ed38",
+    "uid": "a94e6192075548b68af878e57db2ed38"
+  },
+  "infokiosk": {
+    "name": "Interactive Kiosk",
+    "author": "skylineentourage",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/828a97c923a541afb09fcc96fab02105",
+    "uid": "828a97c923a541afb09fcc96fab02105"
+  },
+  "lift": {
+    "name": "elevator",
+    "author": "1-3D.com",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/66c70720afad406cb1f4f47e93e5e248",
+    "uid": "66c70720afad406cb1f4f47e93e5e248"
+  },
+  "luggage": {
+    "name": "Luggage",
+    "author": "Niels Philipsen",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/9b266e1dcb7f430597a8689e5602ad7e",
+    "uid": "9b266e1dcb7f430597a8689e5602ad7e"
+  },
+  "magazines": {
+    "name": "Magazine Rack Full of Geo Articles",
+    "author": "B._.render",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/53f55fbd5c0b4c1cbc219bb717b6819e",
+    "uid": "53f55fbd5c0b4c1cbc219bb717b6819e"
+  },
+  "plant": {
+    "name": "[FREE] Pothos Potted Plant - Money Plant",
+    "author": "AllQuad",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/e9832f38484f4f85b3f9081b51fa3799",
+    "uid": "e9832f38484f4f85b3f9081b51fa3799"
+  },
+  "shelf": {
+    "name": "Etagère",
+    "author": "__Maros__(oooFFFFEDDMODELS)",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/ef66dd1df6884157ad19f58c73de389a",
+    "uid": "ef66dd1df6884157ad19f58c73de389a"
+  },
+  "snacks": {
+    "name": "Vending Machine",
+    "author": "Emanuel Silva",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/4bfb493631f84f8a9adc00bb69831000",
+    "uid": "4bfb493631f84f8a9adc00bb69831000"
+  },
+  "stbench": {
+    "name": "Japan Train Station Bench",
+    "author": "ditovirnantio",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/e23d79c1014a431bb913d15fc395b4f0",
+    "uid": "e23d79c1014a431bb913d15fc395b4f0"
+  },
+  "ticketmachine": {
+    "name": "Pay Station Kiosk",
+    "author": "djeustice",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/084a535f5fb542c99eb3564a28195e3e",
+    "uid": "084a535f5fb542c99eb3564a28195e3e"
+  },
+  "till": {
+    "name": "Canarian Cafe -cash register",
+    "author": "Lanzaman",
+    "licence": "CC Attribution",
+    "page": "https://sketchfab.com/3d-models/a785cf24aa624c30a69b59c60c473d8d",
+    "uid": "a785cf24aa624c30a69b59c60c473d8d"
   }
 }

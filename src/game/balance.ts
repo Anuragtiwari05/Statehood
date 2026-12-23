@@ -169,7 +169,7 @@ export const GOV = {
   mood: { base: 52, score: 0.5, village: 48, drift: 0.04 },
   /** People protest below this happiness. Protests take transport points and work. */
   protest: { happy: 25, transport: 15, work: 0.08 },
-  army: { start: 1000, perBase: 6000, days: 240, cost: 0.03, power: [40_000, 12_000, 9_000, 18_000], tension: [45, 15, 8, 30], drift: 0.02 },
+  army: { start: 1000, leave: 25, days: 240, cost: 0.03, power: [40_000, 12_000, 9_000, 18_000], tension: [45, 15, 8, 30], drift: 0.02 },
   /** Members of parliament, and how many are in the player's party at the start. */
   seats: 100,
   own: 54,
@@ -322,6 +322,14 @@ export interface BuildNumbers {
 
 const service = (kind: keyof typeof SERVICE.price): BuildNumbers => ({ cost: Math.round((SERVICE.cost[0] * SERVICE.price[kind]) / 10) * 10, upkeep: 0 })
 
+/** Each size of an army base: how many soldiers it trains, its price and what it costs in a day. */
+export const ARMY_BASE = {
+  soldiers: [6000, 10_000, 15_000, 22_000],
+  cost: [1200, 1500, 2500, 4000],
+  upkeep: [6, 11, 17, 25],
+  safety: [5, 6, 7, 8],
+}
+
 export const BUILD = {
   power: service('power'),
   water: service('water'),
@@ -330,7 +338,7 @@ export const BUILD = {
   police: service('police'),
   cleaning: service('cleaning'),
   factory: service('factory'),
-  army: { cost: 1200, upkeep: 6, jobs: 1500, safety: 5 },
+  army: { cost: ARMY_BASE.cost[0], upkeep: ARMY_BASE.upkeep[0], jobs: 1500, safety: ARMY_BASE.safety[0] },
   rail: { cost: 80, perMetre: 0.1, upkeep: 1 },
   station: { cost: 100, upkeep: 1, jobs: 200, transport: 15 },
   airport: { cost: 1500, upkeep: 12, perPerson: 0.0035, jobs: 2500, transport: 12 },
@@ -368,6 +376,30 @@ export const RAILWAY = {
   refund: 0.5,
 }
 
+/** Trains that the player sends over the lines. */
+export const TIMETABLE = {
+  /** Hours between two trains that the player can choose, and what a new line starts with. */
+  every: [1, 2, 3, 6, 12],
+  normal: 2,
+  /** Share of the passengers = few + each x trains in one day, and never more than most. */
+  few: 0.7,
+  each: 0.025,
+  most: 1.25,
+  /** Share of people who travel through a city when they do not have to change trains, and what they pay for each line. */
+  through: 0.5,
+  throughTicket: 0.8,
+  /** Price of one train on one map unit. */
+  run: 0.04,
+  /** Most cities on one route, and most ways to choose from. */
+  stops: 6,
+  ways: 4,
+}
+
+/** What each level of a station has. Each platform is for one railway line. */
+export const STATION = {
+  levels: [{ platforms: 2 }, { platforms: 3 }, { platforms: 4 }, { platforms: 6 }],
+}
+
 /** Trains in the 3D city. Metres and seconds. */
 export const TRAINS = {
   speed: 24,
@@ -386,6 +418,10 @@ export const TRAINS = {
   firstStop: 11,
   /** Cars stop this long before a train. */
   warning: 6,
+  /** Inside a station: minutes between two trains at one platform, metres of track that can be seen, and minutes in one second. */
+  apart: 64,
+  sight: 240,
+  clock: 1,
 }
 
 export const PLACING = {

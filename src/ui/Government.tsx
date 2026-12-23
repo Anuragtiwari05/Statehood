@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { GOV, LAWS } from '../game/balance'
-import { BUILDS } from '../game/builds'
+import { ARMY_BASE, GOV, LAWS } from '../game/balance'
+import { biggerCost, BUILDS, sizeOf } from '../game/builds'
 import { COUNTRIES } from '../game/countries'
 import { knownArmy, nation } from '../game/nations'
 import { answer, letterOf } from '../game/demands'
@@ -8,6 +8,7 @@ import { budgetLines, dateText, totalIncome, type Game } from '../game/game'
 import {
   allRepairs, borrow, budgetDue, capitalOf, happiness, hasOffice, loanLimit, payBack, printAmount, printMoney, protesting, repairAll, setBudget, setGuard, setInterest, setStyle, setTax, withGov,
   type Budget, type LawId, type Style,
+  statePart,
 } from '../game/gov'
 import { billName, billProblem, LAW_TEXT, objection, OPPOSITION, softTax, stateCities, support, unfair, vote, wanted, type Bill, type Result } from '../game/parliament'
 import { amount, Close, Coin, perDay } from './bits'
@@ -755,11 +756,11 @@ function Court() {
 
 function Defence() {
   const game = useGame((s) => s.game)
-  const { act, openRoom } = useGame.getState()
+  const { act, openRoom, enlarge } = useGame.getState()
   const { gov } = game
   const armies = [gov.soldiers, ...[1, 2, 3, 4].map((n) => (nation(game, n).fallen === null ? knownArmy(game, n) : 0))]
   const most = Math.max(...armies)
-  const base = game.cities.some((c) => c.placed.some((p) => p.kind === 'army'))
+  const bases = game.cities.flatMap((city) => city.placed.filter((p) => p.kind === 'army').map((base) => ({ city, base })))
   return (
     <>
       <h3>Soldiers</h3>
@@ -777,7 +778,46 @@ function Defence() {
         ))}
       </ul>
       <p className="hint">These are guesses of your spies. A visit shows the real number.</p>
-      <p className="hint">{base ? 'Your army bases train more soldiers, up to their limit.' : 'Build an army base in one of your cities to train more soldiers. It is under Services.'}</p>
+      {!bases.length && <p className="hint">Build an army base in one of your cities to train more soldiers. It is under Services.</p>}
+      {bases.length > 0 && (
+        <>
+          <h3>Army bases</h3>
+          <ul className="services">
+            {bases.map(({ city, base }) => {
+              const list = biggerCost(base)
+              const cost = list === null ? null : Math.round(list * statePart(game, 'army'))
+              return (
+                <li key={city.id}>
+                  <div>
+                    <span className="row">
+                      <strong>{city.name}</strong>
+                      <small>
+                        size {sizeOf(base)} of {ARMY_BASE.cost.length}
+                      </small>
+                    </span>
+                    <span>Trains up to {amount(ARMY_BASE.soldiers[sizeOf(base) - 1])} soldiers</span>
+                    {cost !== null && (
+                      <span className="gain">
+                        Bigger: {amount(ARMY_BASE.soldiers[sizeOf(base)] - ARMY_BASE.soldiers[sizeOf(base) - 1])} more soldiers, costs {amount(ARMY_BASE.upkeep[sizeOf(base)] - ARMY_BASE.upkeep[sizeOf(base) - 1])} more a day
+                      </span>
+                    )}
+                  </div>
+                  {cost === null ? (
+                    <span className="hint">Largest</span>
+                  ) : (
+                    <button disabled={cost > game.money} onClick={() => enlarge(city.id, 'army')} aria-label={`Make the army base in ${city.name} bigger, ${cost}`}>
+                      Bigger
+                      <span className="price">
+                        <Coin /> {amount(cost)}
+                      </span>
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
       <h3>At the borders</h3>
       <ul className="bars">
         {gov.tension.map((t, k) => (

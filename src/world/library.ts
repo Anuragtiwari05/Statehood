@@ -143,7 +143,7 @@ function gainOf(image: CanvasImageSource) {
 }
 
 /** Unpack the compressed numbers and put every point where it belongs. */
-function plain(from: THREE.BufferGeometry, matrix: THREE.Matrix4) {
+export function plain(from: THREE.BufferGeometry, matrix: THREE.Matrix4) {
   const g = new THREE.BufferGeometry()
   for (const [name, a] of Object.entries(from.attributes)) {
     const size = name === 'color' ? 3 : a.itemSize

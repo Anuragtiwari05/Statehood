@@ -1,4 +1,4 @@
-import { BUILD, PLACING, SCORE, SERVICE, type BuildNumbers } from './balance'
+import { ARMY_BASE, BUILD, PLACING, SCORE, SERVICE, type BuildNumbers } from './balance'
 import type { Placed } from './game'
 import { strength } from './works'
 
@@ -68,8 +68,11 @@ export const serves = (kind: Service, size: number) => Math.max(size ? SERVICE.s
 export const sizeOf = (placed: Pick<Placed, 'size'>) => placed.size ?? 1
 export const serviceCost = (kind: Service, size: number) => Math.round((SERVICE.cost[size - 1] * SERVICE.price[kind]) / 10) * 10
 export const serviceUpkeep = (kind: Service, size: number) => SERVICE.serves[size - 1] * SERVICE.upkeep * SERVICE.price[kind]
-/** The price of making a service one size bigger, or null when it cannot grow any more. */
-export const biggerCost = (placed: Placed) => (isService(placed.kind) && sizeOf(placed) < SERVICE.serves.length ? serviceCost(placed.kind, sizeOf(placed) + 1) : null)
+/** Soldiers that all army bases in these cities can train. */
+export const trainedSoldiers = (cities: { placed: Placed[] }[]) => cities.reduce((n, c) => n + c.placed.reduce((s, p) => s + (p.kind === 'army' ? ARMY_BASE.soldiers[sizeOf(p) - 1] : 0), 0), 0)
+export const sizesOf = (kind: string) => (kind === 'army' ? ARMY_BASE.cost.length : isService(kind) ? SERVICE.serves.length : 1)
+/** The price of making a service or an army base one size bigger, or null when it cannot grow any more. */
+export const biggerCost = (placed: Placed) => (placed.kind === 'army' ? ARMY_BASE.cost[sizeOf(placed)] ?? null : isService(placed.kind) && sizeOf(placed) < SERVICE.serves.length ? serviceCost(placed.kind, sizeOf(placed) + 1) : null)
 
 const known = new WeakMap<Placed[], Effects>()
 /** Everything that the buildings of the player do for one city. */
@@ -85,7 +88,7 @@ export function effects(placed: Placed[]): Effects {
       if (p.kind === 'factory') all.goods += SERVICE.serves[sizeOf(p) - 1] * SERVICE.goods * strength(p.worn)
       continue
     }
-    const n = numbers(p.kind)
+    const n = p.kind === 'army' ? { ...BUILD.army, upkeep: ARMY_BASE.upkeep[sizeOf(p) - 1], safety: ARMY_BASE.safety[sizeOf(p) - 1] } as BuildNumbers : numbers(p.kind)
     // Worn out buildings do only a part of their work.
     const s = strength(p.worn)
     all.upkeep += n.upkeep

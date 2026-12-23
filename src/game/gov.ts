@@ -1,11 +1,11 @@
 import { GOV, LAWS, MONEY, POLITICS, RULES, TIME, WEAR, WORKS, type LawNumbers } from './balance'
-import { effects, isKind, isService, numbers, serviceCost, sizeOf } from './builds'
+import { effects, isKind, isService, numbers, serviceCost, sizeOf, trainedSoldiers } from './builds'
 import { regionAt, STATES, type Region } from './countries'
 import type { City, Game, Placed } from './game'
 import { scores } from './growth'
 import { tensionGoal, worldLines, type Rule } from './nations'
 import { clamp } from './noise'
-import { railwayMoney } from './railway'
+import { railwayMoney } from './timetable'
 import type { Demand } from './demands'
 import type { Promised } from './parliament'
 import type { Election, Outcome } from './politics'
@@ -311,9 +311,9 @@ export function govDay(game: Game): Game {
   })
 
   const A = GOV.army
-  const bases = cities.reduce((n, c) => n + c.placed.filter((p) => p.kind === 'army').length, 0)
-  const most = A.start + bases * A.perBase * (gov.budget ? gov.budget.army / GOV.budget.even : 1) * (1 + lawSum(gov, 'army'))
-  const soldiers = gov.soldiers + clamp(most - gov.soldiers, -A.perBase / A.days, (bases * A.perBase) / A.days)
+  const trained = trainedSoldiers(cities)
+  const most = A.start + trained * (gov.budget ? gov.budget.army / GOV.budget.even : 1) * (1 + lawSum(gov, 'army'))
+  const soldiers = gov.soldiers + clamp(most - gov.soldiers, -A.leave, trained / A.days)
   const tension = gov.tension.map((t, n) => t + (clamp(tensionGoal(game, n + 1) + lawSum(gov, 'army') * 10, 0, 100) - t) * A.drift)
 
   const pushes = gov.pushes.some((p) => p.until <= day) ? gov.pushes.filter((p) => p.until > day) : gov.pushes

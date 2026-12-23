@@ -3,6 +3,7 @@ import { SERVICES } from './builds'
 import { SAVE_VERSION, totalPopulation, type City, type Game } from './game'
 import { newGov, type Gov } from './gov'
 import { newWorld } from './nations'
+import { firstTrain } from './timetable'
 
 export interface SaveFile {
   game: Game
@@ -53,7 +54,9 @@ export async function readSave(): Promise<SaveFile | null> {
 export function upgrade(old: Game): Game {
   // Governments from before the elections get their first one in a year at the earliest.
   const gov = { ...newGov(), nextElection: Math.max(POLITICS.every, Math.floor(old.day) + 360), ...((old.gov ?? pastOf(old)) as Partial<Gov>) }
-  const game = { ...old, railways: old.railways ?? [], works: old.works ?? [], gov, world: old.world ?? newWorld() }
+  const railways = old.railways ?? []
+  // Lines from before the timetable get their normal train.
+  const game = { ...old, railways, trains: old.trains ?? railways.map(firstTrain), works: old.works ?? [], gov, world: old.world ?? newWorld() }
   if (game.villages !== undefined) return game
   return {
     ...game,

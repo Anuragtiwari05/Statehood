@@ -195,6 +195,8 @@ Results the player should feel:
 - **Okay line:** joins small towns. Small profit.
 - **Bad line:** goes through mountains to empty land. Daily loss.
 
+**Trains and timetable:** a new line starts with one train between its two cities. In a station the player opens **Trains**, picks where a train goes, which way it takes ("Sahilganj via Tajik") and how often it runs, from every hour to twice a day. More trains carry more people, up to what the cities need, and each one costs money for every kilometre. The timing board in the station shows exactly these trains.
+
 A bad line can be extended or closed. Closing it makes that state angry. Lines near a border earn from trade but can be bombed.
 
 ---
@@ -262,7 +264,7 @@ The player builds the station, airport, port and government buildings by hand. T
 | Port | Trade money |
 | Hospital | Growth, happiness, fewer deaths in disease and disaster |
 | School | Better workers, so more tax over time |
-| Army base | Trains soldiers and tanks |
+| Army base | Trains soldiers and tanks. 4 sizes: a bigger base trains more soldiers and costs more a day |
 | Airport | Planes |
 
 **Where they are built**

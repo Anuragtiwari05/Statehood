@@ -8,6 +8,8 @@ Press **Build** in a city to place a power station, waterworks, hospital, school
 
 Two cities that both have a station can be joined by rail. Tap a city on the map, press **Join by rail** and choose the other city, or drag from one city to the other to draw the line yourself. The card shows the price, the passengers and the money per day. Trains arrive, stop and leave inside the cities. On the map a railway is only a line. A river stops the tracks until you build a **railway bridge**.
 
+Tap a railway station and press **Enter** to walk through it: ticket hall, platforms, shops, waiting hall, and trains that keep to the timing board. Press **Trains** to choose where trains go, which way and how often. The **eye** button hides every menu so that you only see the picture.
+
 Every city has a **score** from 0 to 100. People move to better places, so a good city grows and a bad one shrinks. Tap a city to see its score, how fast it grows and its two biggest problems. Press **Services** to build power, water, hospital, school, police, cleaning and a factory, and to make them bigger when the city grows. Drought, heat and heavy rain come with a warning 10 days before.
 
 Tap empty land on the map to build a **farm**, or a marked place to dig for coal, iron or oil. Buildings wear out and need **repairs**.

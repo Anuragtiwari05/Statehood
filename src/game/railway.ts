@@ -5,6 +5,7 @@ import type { City, Game } from './game'
 import { remember } from './gov'
 import { coastDistance, forest, LAKE, landHeight, riverDistance } from './land'
 import { makePath } from './path'
+import { firstTrain, stillRunning } from './timetable'
 
 /** A line on the country map between two cities that both have a station. */
 export interface Railway {
@@ -238,26 +239,7 @@ export const railwayRoute = (r: Railway) => {
   return c
 }
 
-export function railwayMoney(game: Pick<Game, 'cities'>, r: Railway): LineMoney {
-  const [a, b] = [r.a, r.b].map((id) => game.cities.find((c) => c.id === id)!)
-  const { length, upkeep } = railwayRoute(r)
-  return lineMoney(a, b, length, upkeep)
-}
-
-/** Passengers in one day on all lines of a city. */
-export const cityPassengers = (game: Pick<Game, 'cities' | 'railways'>, id: number) =>
-  game.railways.filter((r) => r.a === id || r.b === id).reduce((sum, r) => sum + railwayMoney(game, r).passengers, 0)
-
 // Building and closing
-
-/** The cities that are joined to this one, and in which direction their line leaves. */
-export const cityLinks = (game: Pick<Game, 'cities' | 'railways'>, id: number) =>
-  game.railways
-    .filter((r) => r.a === id || r.b === id)
-    .map((r) => {
-      const [here, there] = [id, r.a === id ? r.b : r.a].map((n) => game.cities.find((c) => c.id === n)!)
-      return { name: there.name, x: there.x - here.x, z: there.z - here.z }
-    })
 
 export const lineBetween = (railways: Railway[], a: number, b: number) => railways.find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a))
 
@@ -275,13 +257,14 @@ export function buildRailway(game: Game, a: number, b: number, points: [number, 
   if (whyNoLine(game, a, b) || !check.ok || check.cost > game.money) return null
   const line: Railway = { id: game.nextId, a, b, points, paid: check.cost, day: game.day }
   const names = [a, b].map((id) => game.cities.find((c) => c.id === id)!.name)
-  return remember({ ...game, money: game.money - check.cost, railways: [...game.railways, line], nextId: game.nextId + 1 }, `The railway joins ${names[0]} and ${names[1]}.`, true)
+  return remember({ ...game, money: game.money - check.cost, railways: [...game.railways, line], trains: [...game.trains, firstTrain(line)], nextId: game.nextId + 1 }, `The railway joins ${names[0]} and ${names[1]}.`, true)
 }
 
 export function closeRailway(game: Game, id: number): Game | null {
   const line = game.railways.find((r) => r.id === id)
   if (!line) return null
-  return { ...game, money: game.money + Math.round(line.paid * RAILWAY.refund), railways: game.railways.filter((r) => r !== line) }
+  const railways = game.railways.filter((r) => r !== line)
+  return { ...game, money: game.money + Math.round(line.paid * RAILWAY.refund), railways, trains: stillRunning(game.trains, railways) }
 }
 
 /** Cities that a train can reach from here, also with changing trains. */

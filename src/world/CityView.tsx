@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { CITY, CITY_VIEW, LEVELS } from '../game/balance'
 import { isBridge, type Kind } from '../game/builds'
 import { checkExpand, cityCapacity, cityIncome, cityLevel, expandCost, type Placed } from '../game/game'
 import { landPrice, rulesOf } from '../game/gov'
-import { cityLinks, cityPassengers } from '../game/railway'
+import { cityLinks, cityPassengers } from '../game/timetable'
 import { mapControls } from '../map/CountryMap'
 import { people } from '../map/draw'
-import { Coin, Flag, amount, perDay } from '../ui/bits'
+import { Coin, Eye, Flag, amount, perDay } from '../ui/bits'
 import { CityLife } from '../ui/LifeCards'
 import { useGame } from '../ui/store'
+import { TrainsCard } from '../ui/Trains'
 import { BuildMenu, BuiltCard, PlacingCard } from './BuildMenu'
 import type { Look } from './camera'
 import { firstQuality, rememberQuality, type Quality } from './quality'
 import { CityWorld, TAGS, type DayTime, type Preview } from './world'
+
+const StationView = lazy(() => import('./StationView'))
 
 const TIMES: { id: DayTime; name: string }[] = [
   { id: 'auto', name: 'Day and night' },
@@ -34,12 +37,14 @@ export default function CityView({ id }: { id: number }) {
   const labels = useRef<HTMLDivElement>(null)
   const [quality, setQuality] = useState(firstQuality)
   const [part, setPart] = useState(0)
+  const station = useGame((s) => s.station)
   const [phase, setPhase] = useState<'loading' | 'inside' | 'leaving' | 'failed'>('loading')
   const [settings, setSettings] = useState(false)
   const [dayTime, setDayTime] = useState<DayTime>('auto')
   const [menu, setMenu] = useState(false)
   const [placing, setPlacing] = useState<Kind | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [trains, setTrains] = useState(false)
   const [chosen, setChosen] = useState<Placed | null>(null)
   /** Kept when the graphics setting changes and the city is built again. */
   const kept = useRef<{ look: Look; time: number } | null>(null)
@@ -86,7 +91,10 @@ export default function CityView({ id }: { id: number }) {
         })
       w.onPreview = setPreview
       w.onChoose = (placed) => {
+        // While the player only looks, a tap brings the buttons back.
+        if (useGame.getState().bare) return useGame.getState().setBare(false)
         setChosen(placed)
+        setTrains(false)
         if (placed) setMenu(false)
       }
       w.start()
@@ -103,7 +111,7 @@ export default function CityView({ id }: { id: number }) {
     }, 30)
     const off = useGame.subscribe((s) => {
       const city = s.game.cities.find((c) => c.id === id)
-      if (w) w.paused = s.room !== null && s.room !== 'all'
+      if (w) w.paused = (s.room !== null && s.room !== 'all') || s.station !== null
       if (city && w) {
         w.look = s.game.gov.style
         w.update(city)
@@ -119,6 +127,7 @@ export default function CityView({ id }: { id: number }) {
       setPlacing(null)
       setPreview(null)
       useGame.getState().setPlacing(false)
+      useGame.getState().openStation(null)
       if (import.meta.env.MODE !== 'production') Object.assign(window, { cityWorld: null })
       canvas.remove()
     }
@@ -156,7 +165,7 @@ export default function CityView({ id }: { id: number }) {
     cancel(again)
   }
   // Escape goes back one step at a time.
-  const back = () => (placing ? cancel(true) : menu ? setMenu(false) : chosen ? setChosen(null) : leave())
+  const back = () => (useGame.getState().bare ? useGame.getState().setBare(false) : station !== null ? useGame.getState().openStation(null) : placing ? cancel(true) : menu ? setMenu(false) : trains ? setTrains(false) : chosen ? setChosen(null) : leave())
   const leaveRef = useRef(back)
   leaveRef.current = back
   useEffect(() => {
@@ -204,6 +213,12 @@ export default function CityView({ id }: { id: number }) {
           </section>
         </div>
       )}
+      <JustLooking />
+      {station !== null && phase === 'inside' && (
+        <Suspense fallback={<div className="station"><p className="building">Going into the station</p></div>}>
+          <StationView id={station} />
+        </Suspense>
+      )}
       <button className="back" onClick={leave}>
         <svg viewBox="0 0 16 16" width="15" aria-hidden="true">
           <path d="M10 2L4 8l6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
@@ -224,6 +239,18 @@ export default function CityView({ id }: { id: number }) {
             </button>
             <button aria-label={`Time: ${TIMES.find((t) => t.id === dayTime)!.name}. Change to ${nextTime.name}`} title={TIMES.find((t) => t.id === dayTime)!.name} onClick={() => setDayTime(nextTime.id)}>
               <Clock time={dayTime} />
+            </button>
+            <button
+              aria-label="Only look, hide all buttons"
+              title="Only look"
+              onClick={() => {
+                setMenu(false)
+                setChosen(null)
+                setSettings(false)
+                useGame.getState().setBare(true)
+              }}
+            >
+              <Eye />
             </button>
             <button aria-label="Graphics" title="Graphics" aria-expanded={settings} onClick={() => setSettings(!settings)}>
               <Sliders />
@@ -257,8 +284,10 @@ export default function CityView({ id }: { id: number }) {
                 setChosen(placed)
               }}
               onPick={begin} onClose={() => setMenu(false)} />
+          ) : trains && chosen ? (
+            <TrainsCard id={id} onClose={() => setTrains(false)} />
           ) : chosen ? (
-            <BuiltCard id={id} placed={chosen} onClose={() => setChosen(null)} />
+            <BuiltCard id={id} placed={chosen} onTrains={() => setTrains(true)} onClose={() => setChosen(null)} />
           ) : (
             <CityPanel id={id} onBuild={() => setMenu(true)} />
           )}
@@ -266,6 +295,17 @@ export default function CityView({ id }: { id: number }) {
       )}
     </>
   )
+}
+
+/** Says for a moment how the buttons come back. */
+export function JustLooking() {
+  const bare = useGame((s) => s.bare)
+  useEffect(() => () => useGame.getState().setBare(false), [])
+  return bare ? (
+    <p className="looking" role="status">
+      Tap once to bring the buttons back
+    </p>
+  ) : null
 }
 
 function CityPanel({ id, onBuild }: { id: number; onBuild: () => void }) {

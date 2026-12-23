@@ -114,6 +114,35 @@ Furniture from [Poly Haven](https://polyhaven.com), [CC0](https://creativecommon
 
 Wood, stone and cloth from [Poly Haven](https://polyhaven.com), CC0: [marble_01](https://polyhaven.com/a/marble_01), [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet), [dark_paneled_wood](https://polyhaven.com/a/dark_paneled_wood), [black_walnut_veneer_01](https://polyhaven.com/a/black_walnut_veneer_01), [cherry_veneer](https://polyhaven.com/a/cherry_veneer), [teak_veneer](https://polyhaven.com/a/teak_veneer), [white_plaster_02](https://polyhaven.com/a/white_plaster_02), [red_sandstone_wall](https://polyhaven.com/a/red_sandstone_wall), [velour_velvet](https://polyhaven.com/a/velour_velvet), [quatrefoil_jacquard_fabric](https://polyhaven.com/a/quatrefoil_jacquard_fabric), [floral_jacquard](https://polyhaven.com/a/floral_jacquard), [brown_leather](https://polyhaven.com/a/brown_leather), [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008).
 
+## Inside the railway station
+
+From [Sketchfab](https://sketchfab.com), [CC Attribution](https://creativecommons.org/licenses/by/4.0/). Made smaller by `tools/build-rooms.mjs`. The travellers are the same people as in the government rooms, turned and seated by `tools/build-members.mjs`.
+
+| File | Model | Author |
+|---|---|---|
+| `atm` | [ATM MACHINE](https://sketchfab.com/3d-models/b90a744d75e54dc194c592200a8d56f6) | Pieter Ferreira |
+| `bakery` | [Bakery Display Case](https://sketchfab.com/3d-models/50e0f0f7e37b4a80a6b809a8831835c2) | mmcmindes |
+| `bin` | [Japanese Trash Can](https://sketchfab.com/3d-models/477e8292037043508fcfcaed32805ca8) | ditovirnantio |
+| `diner` | [Diner-counter](https://sketchfab.com/3d-models/61a8b17cb1784b05901e83e8d42d403d) | Lanzaman |
+| `drinks` | [Japan Vending Machine Soft Drink](https://sketchfab.com/3d-models/431394ee886141349e187fb8dcc2307a) | ditovirnantio |
+| `escalator` | [Yürüyen Merdiven ( Escalator )](https://sketchfab.com/3d-models/93fbc863638144e182946c4472c40230) | SS3D |
+| `gates` | [3 Ticket Gates](https://sketchfab.com/3d-models/150c6cd064db4d61aebf50e0e17c562e) | €r!c |
+| `hallbench` | [Park Bench](https://sketchfab.com/3d-models/a94e6192075548b68af878e57db2ed38) | selfie 3D scan |
+| `infokiosk` | [Interactive Kiosk](https://sketchfab.com/3d-models/828a97c923a541afb09fcc96fab02105) | skylineentourage |
+| `lift` | [elevator](https://sketchfab.com/3d-models/66c70720afad406cb1f4f47e93e5e248) | 1-3D.com |
+| `luggage` | [Luggage](https://sketchfab.com/3d-models/9b266e1dcb7f430597a8689e5602ad7e) | Niels Philipsen |
+| `magazines` | [Magazine Rack Full of Geo Articles](https://sketchfab.com/3d-models/53f55fbd5c0b4c1cbc219bb717b6819e) | B._.render |
+| `plant` | [[FREE] Pothos Potted Plant - Money Plant](https://sketchfab.com/3d-models/e9832f38484f4f85b3f9081b51fa3799) | AllQuad |
+| `shelf` | [Etagère](https://sketchfab.com/3d-models/ef66dd1df6884157ad19f58c73de389a) | __Maros__(oooFFFFEDDMODELS) |
+| `snacks` | [Vending Machine](https://sketchfab.com/3d-models/4bfb493631f84f8a9adc00bb69831000) | Emanuel Silva |
+| `stbench` | [Japan Train Station Bench](https://sketchfab.com/3d-models/e23d79c1014a431bb913d15fc395b4f0) | ditovirnantio |
+| `ticketmachine` | [Pay Station Kiosk](https://sketchfab.com/3d-models/084a535f5fb542c99eb3564a28195e3e) | djeustice |
+| `till` | [Canarian Cafe -cash register](https://sketchfab.com/3d-models/a785cf24aa624c30a69b59c60c473d8d) | Lanzaman |
+
+Things from [Poly Haven](https://polyhaven.com), [CC0](https://creativecommons.org/publicdomain/zero/1.0/): [CoffeeCart_01](https://polyhaven.com/a/CoffeeCart_01), [wall_clock](https://polyhaven.com/a/wall_clock), [security_camera_01](https://polyhaven.com/a/security_camera_01), [planter_box_01](https://polyhaven.com/a/planter_box_01), [hanging_industrial_lamp](https://polyhaven.com/a/hanging_industrial_lamp), [outdoor_table_chair_set_01](https://polyhaven.com/a/outdoor_table_chair_set_01), [standing_chalkboard_01](https://polyhaven.com/a/standing_chalkboard_01), [korean_fire_extinguisher_01](https://polyhaven.com/a/korean_fire_extinguisher_01), [wooden_display_shelves_01](https://polyhaven.com/a/wooden_display_shelves_01), [WetFloorSign_01](https://polyhaven.com/a/WetFloorSign_01), [book_encyclopedia_set_01](https://polyhaven.com/a/book_encyclopedia_set_01).
+
+Floors, stones and roofs from [Poly Haven](https://polyhaven.com), CC0: [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06), [square_concrete_pavers](https://polyhaven.com/a/square_concrete_pavers), [terrazzo_tiles](https://polyhaven.com/a/terrazzo_tiles), [bicolour_gravel](https://polyhaven.com/a/bicolour_gravel), [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02), [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008).
+
 ## Ground pictures and skies
 
 From [Poly Haven](https://polyhaven.com), [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (free for any use): [leafy_grass](https://polyhaven.com/a/leafy_grass), [forest_ground_04](https://polyhaven.com/a/forest_ground_04), [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02), [coast_sand_01](https://polyhaven.com/a/coast_sand_01), [clean_asphalt](https://polyhaven.com/a/clean_asphalt), [concrete_pavers](https://polyhaven.com/a/concrete_pavers), [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001), [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky), [qwantani_night_puresky](https://polyhaven.com/a/qwantani_night_puresky). Made smaller by `tools/build-textures.mjs`.

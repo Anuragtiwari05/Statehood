@@ -8,6 +8,7 @@ import { newWorld, type World } from './nations'
 import { coastDistance, landHeight, riverDistance } from './land'
 import type { Railway } from './railway'
 import { PLAIN, type Rules } from './rules'
+import type { Train } from './timetable'
 import { WORK_NAMES, type Work } from './works'
 
 export { areaKm2, cityCapacity }
@@ -63,6 +64,7 @@ export interface Game {
   money: number
   cities: City[]
   railways: Railway[]
+  trains: Train[]
   nextId: number
   /** People who live in villages, outside all cities. */
   villages: number
@@ -74,7 +76,7 @@ export interface Game {
   world: World
 }
 
-export const newGame = (seed = 1): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], nextId: 1, villages: PEOPLE.villages, seed, works: [], gov: newGov(), world: newWorld() })
+export const newGame = (seed = 1): Game => ({ version: SAVE_VERSION, day: 0, money: MONEY.start, cities: [], railways: [], trains: [], nextId: 1, villages: PEOPLE.villages, seed, works: [], gov: newGov(), world: newWorld() })
 
 // Cities
 

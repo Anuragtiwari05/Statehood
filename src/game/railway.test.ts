@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advance, newGame, removeBuilding, totalIncome, whyKeep, type City, type Game } from './game'
-import { bestRoute, buildRailway, checkRoute, closeRailway, drawnRoute, lineMoney, railwayMoney, reachableByRail, whyNoLine } from './railway'
+import { bestRoute, buildRailway, checkRoute, closeRailway, drawnRoute, lineMoney, reachableByRail, whyNoLine } from './railway'
+import { railwayMoney } from './timetable'
 
 const rail = { kind: 'rail', x: 0, z: 0, turn: 0, line: 'v2' }
 const station = { kind: 'station', x: 50, z: 0, turn: 0 }

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export type Point = [number, number]
+export type Spot3 = [number, number, number]
 
 /** How a surface looks: its picture, colour, and how many metres one picture covers. */
 export interface Cover {
@@ -15,6 +16,10 @@ export interface Cover {
   /** Shines by itself. */
   glow?: number
   bump?: number
+  /** Glass: how much of it can be seen. */
+  alpha?: number
+  /** Throws a shadow. */
+  casts?: boolean
 }
 
 /** Points on a part of a circle around the middle. Angle 0 is +x, a quarter turn is +z. */
@@ -100,6 +105,24 @@ export function board(w: number, h: number, d: number, x = 0, y = 0, z = 0, turn
   const s = new THREE.Shape([[-w / 2 + r, -h / 2 + r], [w / 2 - r, -h / 2 + r], [w / 2 - r, h / 2 - r], [-w / 2 + r, h / 2 - r]].map(([a, b]) => new THREE.Vector2(a, b)))
   return new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelSize: r, bevelThickness: r, bevelSegments: 2 }).translate(0, 0, -d / 2 + r).rotateY(turn).translate(x, y, z)
 }
+/** A block with its picture in metres on all sides. */
+export function block(w: number, h: number, d: number, x = 0, y = 0, z = 0) {
+  const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z)
+  const [p, n, uv] = [g.attributes.position, g.attributes.normal, g.attributes.uv]
+  for (let i = 0; i < p.count; i++) {
+    if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, p.getX(i), p.getZ(i))
+    else uv.setXY(i, Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i), p.getY(i))
+  }
+  return g
+}
+/** A straight bar of steel between two points. */
+export function bar(a: Spot3, b: Spot3, wide: number, deep = wide) {
+  const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)]
+  const way = to.clone().sub(from)
+  const long = way.length()
+  const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), way, Math.abs(way.y) > long * 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0))
+  return new THREE.BoxGeometry(wide, deep, long).applyMatrix4(m).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+}
 /** A frame around an opening. */
 export function frame(w: number, h: number, wide: number, deep: number) {
   const s = new THREE.Shape([[-w / 2 - wide, -h / 2 - wide], [w / 2 + wide, -h / 2 - wide], [w / 2 + wide, h / 2 + wide], [-w / 2 - wide, h / 2 + wide]].map(([a, b]) => new THREE.Vector2(a, b)))
@@ -137,6 +160,8 @@ export class RoomKit {
   private things = new Map<string, { model: string; put: Put; list: THREE.Matrix4[] }>()
   private trash: { dispose: () => void }[] = []
   private pictures = new Map<string, Promise<THREE.Texture>>()
+
+  private many: { mesh: THREE.InstancedMesh; all: THREE.Matrix4[]; at: THREE.Vector3[]; size: number; model: string }[] = []
 
   constructor(private sharp: number) {}
 
@@ -204,13 +229,40 @@ export class RoomKit {
     return p
   }
 
+  /** Panes of glass in thin frames, drawn once. One picture is 2.5 metres. */
+  private panes() {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 256
+    const g = canvas.getContext('2d')!
+    g.fillStyle = 'rgba(214, 234, 240, 0.2)'
+    g.fillRect(0, 0, 256, 256)
+    g.fillStyle = 'rgba(255, 255, 255, 0.12)'
+    g.beginPath()
+    g.moveTo(40, 256)
+    g.lineTo(150, 0)
+    g.lineTo(205, 0)
+    g.lineTo(95, 256)
+    g.fill()
+    g.fillStyle = 'rgb(56, 74, 72)'
+    for (const at of [0, 128]) g.fillRect(at, 0, 5, 256)
+    g.fillRect(0, 0, 256, 6)
+    const t = this.keep(new THREE.CanvasTexture(canvas))
+    t.colorSpace = THREE.SRGBColorSpace
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.repeat.set(1 / 2.5, 1 / 2.5)
+    t.anisotropy = this.sharp
+    return t
+  }
+
   async material(c: Cover) {
     const m = this.keep(new THREE.MeshStandardMaterial({ color: c.color ?? '#ffffff', roughness: c.rough ?? 0.7, metalness: c.metal ?? 0, side: THREE.DoubleSide }))
     if (c.glow) {
       m.emissive.set(c.color ?? '#ffffff')
       m.emissiveIntensity = c.glow
     }
-    if (c.map) {
+    if (c.alpha !== undefined) Object.assign(m, { transparent: true, opacity: c.alpha, depthWrite: false })
+    if (c.map === 'panes') m.map = this.panes()
+    else if (c.map) {
       const metres = c.metres ?? 1
       const own = async (name: string, color: boolean) => {
         const t = this.keep((await this.picture(name, color)).clone())
@@ -236,16 +288,21 @@ export class RoomKit {
       const mesh = new THREE.Mesh(this.keep(mergeGeometries(list)!), material)
       list.forEach((g) => g.dispose())
       mesh.receiveShadow = true
+      mesh.castShadow = !!cover.casts
+      if (cover.alpha !== undefined) mesh.renderOrder = 2
       this.scene.add(mesh)
       step()
     })
     const things = [...this.things.values()].map(async ({ model, put, list }) => {
-      if (!files.has(model)) files.set(model, this.loader.loadAsync(`${import.meta.env.BASE_URL}rooms/${model}.glb`))
+      if (!files.has(model)) files.set(model, this.loader.loadAsync(`${import.meta.env.BASE_URL}${model.includes('/') ? model : `rooms/${model}`}.glb`))
       const { scene } = await files.get(model)!
       scene.updateMatrixWorld(true)
       const cover = put.cover ? await this.material(put.cover) : null
       const meshes: THREE.Mesh[] = []
       scene.traverse((o) => o instanceof THREE.Mesh && meshes.push(o))
+      // Buildings of the city come in two kinds of detail. From a window the simple one is enough.
+      const simple = meshes.filter((o) => /_lod1/.test(o.name + o.parent?.name))
+      if (model.includes('/') && simple.length) meshes.splice(0, meshes.length, ...simple)
       for (const o of meshes) {
         const own = this.keep(o.material as THREE.MeshStandardMaterial)
         for (const t of [own.map, own.normalMap, own.roughnessMap]) {
@@ -262,10 +319,23 @@ export class RoomKit {
         many.receiveShadow = true
         many.frustumCulled = false
         this.scene.add(many)
+        const size = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).length() / 2
+        this.many.push({ mesh: many, model, size, at: list.map((m) => new THREE.Vector3().setFromMatrixPosition(m)), all: list.map((_, n) => new THREE.Matrix4().fromArray(many.instanceMatrix.array, n * 16)) })
       }
       step()
     })
     await Promise.all([...surfaces, ...things])
+  }
+
+  /** Draw only the things that can be seen from here. */
+  only(seen: (at: THREE.Vector3, size: number, model: string) => boolean) {
+    for (const { mesh, all, at, size, model } of this.many) {
+      let n = 0
+      at.forEach((p, i) => seen(p, size, model) && mesh.setMatrixAt(n++, all[i]))
+      mesh.count = n
+      mesh.visible = n > 0
+      mesh.instanceMatrix.needsUpdate = true
+    }
   }
 
   dispose() {

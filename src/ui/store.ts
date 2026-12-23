@@ -52,12 +52,16 @@ interface State {
   site: string | null
   /** The leader on the phone. */
   call: number | null
+  /** The city whose station the player is in. */
+  station: number | null
   /** The government room that is open. The clock stops meanwhile. */
   room: Room | null
   /** The city that is open in 3D. */
   inside: number | null
   /** The player looks for a place for a building. The clock stops meanwhile. */
   placing: boolean
+  /** The player only looks. Every menu, card and button is hidden. */
+  bare: boolean
   away: AwayReport | null
   /** False when this browser does not let the game save. */
   saving: boolean
@@ -82,6 +86,8 @@ interface State {
   goOut: () => void
   expand: (id: number) => void
   setPlacing: (placing: boolean) => void
+  setBare: (bare: boolean) => void
+  openStation: (city: number | null) => void
   /** True when it is built and paid. */
   place: (id: number, placed: Placed, cost: number) => boolean
   remove: (id: number, placed: Placed) => void
@@ -152,8 +158,10 @@ export const useGame = create<State>((set, get) => {
     site: null,
     call: null,
     room: null,
+    station: null,
     inside: null,
     placing: false,
+    bare: false,
     away: null,
     saving: true,
     born: new Map(),
@@ -278,6 +286,8 @@ export const useGame = create<State>((set, get) => {
       save()
     },
     setPlacing: (placing) => set({ placing }),
+    setBare: (bare) => set({ bare }),
+    openStation: (station) => set({ station }),
     place: (id, placed, cost) => {
       let next = placeBuilding(get().game, id, placed, cost)
       if (!next) return false

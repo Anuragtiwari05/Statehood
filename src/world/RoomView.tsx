@@ -3,11 +3,10 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Style } from '../game/gov'
 import { useVotes } from '../ui/hallVotes'
+import { LookAround } from './lookAround'
 import { firstQuality, QUALITY } from './quality'
 import { RoomKit } from './roomKit'
 import { furnish, voteText, type RoomFacts, type RoomId, type RoomPlan, type Spot } from './rooms'
-
-const ease = (t: number) => t * t * (3 - 2 * t)
 
 /** One room in 3D. It only draws when something changes, so that a phone stays cool. */
 class RoomScene {
@@ -15,15 +14,12 @@ class RoomScene {
   private camera = new THREE.PerspectiveCamera(60, 1, 0.08, 90)
   private kit: RoomKit
   private plan: RoomPlan
-  private turn = 0
-  private tilt = 0
-  private fly: { from: THREE.Vector3; to: THREE.Vector3; turn: [number, number]; tilt: [number, number]; start: number } | null = null
+  private eyes: LookAround
   private frame = 0
   private stopped = false
   private watcher: ResizeObserver
   private lights: THREE.Points | null = null
   private env: THREE.Texture | null = null
-  private listeners = new AbortController()
 
   constructor(private box: HTMLElement, canvas: HTMLCanvasElement, room: RoomId, style: Style, facts: RoomFacts) {
     const settings = QUALITY[firstQuality()]
@@ -62,11 +58,11 @@ class RoomScene {
       }
     }
     if (this.plan.seats) this.makeLights(this.plan.seats)
-    this.look(this.plan.spots[0])
+    this.eyes = new LookAround(this.camera, canvas, () => this.draw())
+    this.eyes.stand(this.plan.spots[0])
     this.watcher = new ResizeObserver(() => this.resize())
     this.watcher.observe(box)
     this.resize()
-    this.listen()
   }
 
   get spots() {
@@ -111,76 +107,15 @@ class RoomScene {
     this.draw()
   }
 
-  private aim(s: Spot) {
-    const [dx, dy, dz] = [0, 1, 2].map((k) => s.look[k] - s.at[k])
-    return { turn: Math.atan2(-dx, -dz), tilt: Math.atan2(dy, Math.hypot(dx, dz)) }
-  }
-
-  private look(s: Spot) {
-    this.camera.position.set(...s.at)
-    Object.assign(this, this.aim(s))
-  }
-
   goTo(s: Spot) {
-    const to = this.aim(s)
-    const near = this.turn + Math.atan2(Math.sin(to.turn - this.turn), Math.cos(to.turn - this.turn))
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.look(s)
-      return this.draw()
-    }
-    this.fly = { from: this.camera.position.clone(), to: new THREE.Vector3(...s.at), turn: [this.turn, near], tilt: [this.tilt, to.tilt], start: performance.now() }
-    this.draw()
-  }
-
-  private listen() {
-    const { signal } = this.listeners
-    const canvas = this.renderer.domElement
-    let last: { x: number; y: number; id: number } | null = null
-    canvas.addEventListener('pointerdown', (e) => {
-      last = { x: e.clientX, y: e.clientY, id: e.pointerId }
-      this.fly = null
-      canvas.setPointerCapture(e.pointerId)
-    }, { signal })
-    canvas.addEventListener('pointermove', (e) => {
-      if (!last || last.id !== e.pointerId) return
-      const k = (this.camera.fov / this.box.clientHeight) * 0.0175
-      this.turn += (e.clientX - last.x) * k
-      this.tilt = Math.max(-1, Math.min(1.1, this.tilt + (e.clientY - last.y) * k))
-      last = { x: e.clientX, y: e.clientY, id: e.pointerId }
-      this.draw()
-    }, { signal })
-    const end = () => (last = null)
-    canvas.addEventListener('pointerup', end, { signal })
-    canvas.addEventListener('pointercancel', end, { signal })
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault()
-      this.zoom(Math.exp(e.deltaY * 0.001))
-    }, { signal, passive: false })
-    canvas.addEventListener('keydown', (e) => {
-      const step = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key]
-      if (!step) return
-      e.preventDefault()
-      this.turn += step[0]
-      this.tilt = Math.max(-1, Math.min(1.1, this.tilt + step[1]))
-      this.draw()
-    }, { signal })
-  }
-
-  private wide = 60
-  private closer = 1
-  zoom(f: number) {
-    this.closer = Math.max(0.4, Math.min(1.15, this.closer * f))
-    this.resize()
+    this.eyes.goTo(s)
   }
 
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.box
     if (!w || !h) return
     this.renderer.setSize(w, h, false)
-    this.camera.aspect = w / h
-    this.wide = w < h ? 74 : w / h > 1.6 ? 56 : 64
-    this.camera.fov = this.wide * this.closer
-    this.camera.updateProjectionMatrix()
+    this.eyes.resize(w, h)
     this.draw()
   }
 
@@ -199,16 +134,7 @@ class RoomScene {
     this.frame = requestAnimationFrame((now) => {
       this.frame = 0
       if (this.stopped) return
-      const f = this.fly
-      if (f) {
-        const t = ease(Math.min(1, (now - f.start) / 1100))
-        this.camera.position.lerpVectors(f.from, f.to, t)
-        this.turn = f.turn[0] + (f.turn[1] - f.turn[0]) * t
-        this.tilt = f.tilt[0] + (f.tilt[1] - f.tilt[0]) * t
-        if (t >= 1) this.fly = null
-        else setTimeout(() => this.draw())
-      }
-      this.camera.rotation.set(this.tilt, this.turn, 0, 'YXZ')
+      if (this.eyes.step(now)) setTimeout(() => this.draw())
       this.renderer.render(this.kit.scene, this.camera)
     })
   }
@@ -219,7 +145,7 @@ class RoomScene {
     if (this.stopped) return
     this.stopped = true
     cancelAnimationFrame(this.frame)
-    this.listeners.abort()
+    this.eyes.dispose()
     this.watcher.disconnect()
     this.kit.dispose()
     this.env?.dispose()

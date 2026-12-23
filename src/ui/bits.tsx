@@ -42,6 +42,12 @@ export const Face = ({ happy }: { happy: number }) => (
     <path d={happy >= 60 ? 'M6 11.6c1.8 3 6.2 3 8 0' : happy >= 35 ? 'M6.4 12.8h7.2' : 'M6 14.2c1.8-3 6.2-3 8 0'} fill="none" stroke="#2a3a43" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 )
+export const Eye = () => (
+  <svg viewBox="0 0 20 20" width="21" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
+    <path d="M1.6 10C3.6 6.4 6.5 4.6 10 4.6s6.4 1.8 8.4 5.4c-2 3.6-4.9 5.4-8.4 5.4S3.6 13.6 1.6 10z" />
+    <circle cx="10" cy="10" r="2.7" fill="currentColor" stroke="none" />
+  </svg>
+)
 export const Pillars = () => (
   <svg className="icon" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
     <path d="M10 2l8 4.4v1.4H2V6.4zM3.6 9h2.2v6H3.6zM8.9 9h2.2v6H8.9zM14.2 9h2.2v6h-2.2zM2 16h16v2H2z" />

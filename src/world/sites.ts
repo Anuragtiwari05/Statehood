@@ -86,6 +86,10 @@ const PARTS: Partial<Record<Kind, Part[]>> = {
     { model: 'hangar', p: 48, q: -6, scale: 0.85 },
     ...[-64, -56, -48, -40].map((p) => ({ model: 'army_truck', p, q: 22 })),
     ...[-22, -10, 2].map((p) => ({ model: 'tank', p, q: 22, turn: -HALF })),
+    // A bigger base has more of them.
+    ...[14, 26].map((p) => ({ model: 'tank', p, q: 22, turn: -HALF, from: 2 })),
+    ...[40, 48, 56, 64].map((p) => ({ model: 'army_truck', p, q: 22, from: 3 })),
+    ...[-22, -10, 2, 14, 26].map((p) => ({ model: 'tank', p, q: 32, turn: -HALF, from: 4 })),
   ],
   parliament: [{ model: 'gov_parliament', p: 0, q: -3 }],
   office: [{ model: 'gov_office', p: 0, q: -2 }],

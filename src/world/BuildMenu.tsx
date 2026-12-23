@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { SERVICE, WEAR } from '../game/balance'
-import { biggerCost, BUILDS, isBridge, isService, KINDS, numbers, sizeOf, whyNot, type Group, type Kind } from '../game/builds'
+import { ARMY_BASE, SERVICE, WEAR } from '../game/balance'
+import { biggerCost, BUILDS, isBridge, isService, KINDS, numbers, sizeOf, sizesOf, whyNot, type Group, type Kind } from '../game/builds'
 import { repairBuilding, repairCost, statePart } from '../game/gov'
 import { gain, refund, whyKeep, type City, type Placed } from '../game/game'
 import { amount, Close, Coin, perDay } from '../ui/bits'
 import { useGame, type Room } from '../ui/store'
+import { StationNumbers } from '../ui/Trains'
 import type { Preview } from './world'
 
 const GROUPS: { id: Group; name: string }[] = [
@@ -151,7 +152,7 @@ export function PlacingCard({ kind, preview, onTurn, onCancel, onBuild }: Placin
 }
 
 /** One building that stands already. */
-export function BuiltCard({ id, placed: tapped, onClose }: { id: number; placed: Placed; onClose: () => void }) {
+export function BuiltCard({ id, placed: tapped, onTrains, onClose }: { id: number; placed: Placed; onTrains: () => void; onClose: () => void }) {
   const city = useGame((s) => s.game.cities.find((c) => c.id === id))
   const railways = useGame((s) => s.game.railways)
   const money = useGame((s) => s.game.money)
@@ -163,7 +164,7 @@ export function BuiltCard({ id, placed: tapped, onClose }: { id: number; placed:
   const kind = placed.kind as Kind
   const without = { ...city, placed: city.placed.filter((p) => p !== placed) }
   const why = whyKeep(city, placed, railways)
-  const { act, openRoom, enlarge } = useGame.getState()
+  const { act, openRoom, openStation, enlarge } = useGame.getState()
   const list = biggerCost(placed)
   const bigger = list === null ? null : Math.round(list * statePart(useGame.getState().game, kind))
   const repair = repairCost(placed)
@@ -172,11 +173,21 @@ export function BuiltCard({ id, placed: tapped, onClose }: { id: number; placed:
     <section className="card inside" aria-label={BUILDS[kind].name}>
       <Close onClick={onClose} />
       <h2>{BUILDS[kind].name}</h2>
-      <p>{BUILDS[kind].about}</p>
+      {kind !== 'station' && <p>{BUILDS[kind].about}</p>}
+      {kind === 'station' && <StationNumbers id={id} />}
       <p>
-        {isService(kind) ? `Size ${sizeOf(placed)} of ${SERVICE.serves.length}, for ${amount(SERVICE.serves[sizeOf(placed) - 1])} people.` : <Gain city={without} kind={kind} />}
+        {kind === 'army' ? `Size ${sizeOf(placed)} of ${sizesOf(kind)}, trains up to ${amount(ARMY_BASE.soldiers[sizeOf(placed) - 1])} soldiers. It costs ${amount(ARMY_BASE.upkeep[sizeOf(placed) - 1])} a day, and more for each soldier.` : isService(kind) ? `Size ${sizeOf(placed)} of ${SERVICE.serves.length}, for ${amount(SERVICE.serves[sizeOf(placed) - 1])} people.` : kind !== 'station' && <Gain city={without} kind={kind} />}
         {worn > WEAR.fine && <b className="minus"> {Math.round(worn * 100)}% worn out, so it does less.</b>}
       </p>
+      {kind === 'army' && bigger !== null && !asking && <p className="hint">The next size trains up to {amount(ARMY_BASE.soldiers[sizeOf(placed)])} soldiers. They come little by little.</p>}
+      {kind === 'station' && !asking && (
+        <div className="buttons">
+          <button className="main" onClick={() => openStation(id)}>
+            Enter
+          </button>
+          <button onClick={onTrains}>Trains</button>
+        </div>
+      )}
       {BUILDS[kind].group === 'government' && !asking && (
         <button className="main" onClick={() => openRoom(kind as Room)}>
           Go inside

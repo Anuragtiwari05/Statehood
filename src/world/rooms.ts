@@ -70,7 +70,7 @@ function panels(kit: RoomKit, cover: Cover, way: Point[], step: number, w: numbe
 }
 
 /** A ceiling of deep squares, with an opening for light in the middle. */
-function coffers(kit: RoomKit, w: number, d: number, y: number, z: number, across: number, along: number, cover: Cover, back: Cover, light?: Point) {
+export function coffers(kit: RoomKit, w: number, d: number, y: number, z: number, across: number, along: number, cover: Cover, back: Cover, light?: Point) {
   kit.surface(back, sheet(w, d, 0, y + 0.45, z))
   const [cw, cd] = [w / across, d / along]
   for (let i = 0; i < across; i++) {
@@ -171,7 +171,7 @@ function sign(kit: RoomKit, w: number, h: number, x: number, y: number, z: numbe
 }
 
 /** Our part of the world, painted from the real land of the game. */
-function paintWorld(g: CanvasRenderingContext2D, w: number, h: number, home: string, night = false) {
+export function paintWorld(g: CanvasRenderingContext2D, w: number, h: number, home: string, night = false) {
   const [cols, rows] = [180, Math.round((180 * h) / w)]
   const wide = 116
   const small = document.createElement('canvas')

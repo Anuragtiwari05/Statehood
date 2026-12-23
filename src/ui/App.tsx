@@ -22,6 +22,14 @@ import { WorkCard } from './WorkCard'
 const loadCity = () => import('../world/CityView')
 const CityView = lazy(loadCity)
 
+/** Everything below the top bar starts at its real height, which changes when the numbers need a second line. */
+function measure(bar: HTMLElement | null) {
+  if (!bar) return
+  const watch = new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`))
+  watch.observe(bar)
+  return () => watch.disconnect()
+}
+
 function TopBar() {
   const game = useGame((s) => s.game)
   const speed = useGame((s) => s.speed)
@@ -32,7 +40,7 @@ function TopBar() {
   const letters = game.gov.demands.length + (budgetDue(game) ? 1 : 0)
   const outside = game.world.news.length
   return (
-    <header className="bar">
+    <header className="bar" ref={measure}>
       <div className="stat" aria-label="Money">
         <Coin />
         <b>{amount(game.money)}</b>
@@ -396,6 +404,11 @@ export function App() {
   const saving = useGame((s) => s.saving)
   const inside = useGame((s) => s.inside)
   const [arrived, setArrived] = useState(false)
+  const bare = useGame((s) => s.bare)
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('only-looking', bare)
+  }, [bare])
 
   // First the map flies to the city. Then the 3D city takes its place.
   useEffect(() => {
